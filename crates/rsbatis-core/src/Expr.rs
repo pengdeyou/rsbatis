@@ -19,6 +19,8 @@
 //! 渲染器按这张表决定"要不要补括号"，同时 `Expr::Paren` 保留用户手写的括号
 //! （E1 报告 F1：PoC 会丢弃用户括号，M1 必须修掉）。
 
+use crate::value::Value;
+
 #[path = "BinOp.rs"]
 pub mod bin_op;
 pub use bin_op::BinOp;
@@ -34,8 +36,6 @@ pub use frame::Frame;
 #[path = "FrameBound.rs"]
 pub mod frame_bound;
 pub use frame_bound::FrameBound;
-
-use crate::value::Value;
 
 #[derive(Clone, Debug)]
 pub enum Expr {

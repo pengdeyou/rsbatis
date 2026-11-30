@@ -41,10 +41,7 @@ struct Fix {
 impl Fix {
     fn new(name: &str) -> Self {
         let dir = tmp(&format!("{name}_mig"));
-        let dbf = std::env::temp_dir().join(format!(
-            "rscli_e2e_{name}_{}.db",
-            std::process::id()
-        ));
+        let dbf = std::env::temp_dir().join(format!("rscli_e2e_{name}_{}.db", std::process::id()));
         let _ = fs::remove_file(&dbf);
         Self { dir, db: dbf }
     }
@@ -91,10 +88,7 @@ fn full_cycle_up_status_down() {
         "20260101001_users.sql",
         "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT);",
     );
-    f.mig(
-        "20260101001_users.down.sql",
-        "DROP TABLE users;",
-    );
+    f.mig("20260101001_users.down.sql", "DROP TABLE users;");
     f.mig(
         "20260101002_posts.sql",
         "CREATE TABLE posts (id INTEGER PRIMARY KEY, title TEXT);",
@@ -106,13 +100,27 @@ fn full_cycle_up_status_down() {
     assert_eq!(f.applied_count(), 0);
 
     // status：两支都未应用
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "status", "-u", &f.url()]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "status",
+        "-u",
+        &f.url(),
+    ]);
     assert_eq!(o.code, 0, "{}", o.stderr);
     assert_eq!(o.stdout.matches("  未应用  ").count(), 2, "{}", o.stdout);
     assert!(o.stdout.contains("20260101001"), "{}", o.stdout);
 
     // up：两支都应用
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "up", "-u", &f.url()]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "up",
+        "-u",
+        &f.url(),
+    ]);
     assert_eq!(o.code, 0, "{}", o.stderr);
     assert!(o.stdout.contains("应用 20260101001"), "{}", o.stdout);
     assert!(o.stdout.contains("当前版本 20260101002"), "{}", o.stdout);
@@ -121,18 +129,39 @@ fn full_cycle_up_status_down() {
     assert_eq!(f.applied_count(), 2);
 
     // 再跑一次：幂等，什么都不做
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "up", "-u", &f.url()]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "up",
+        "-u",
+        &f.url(),
+    ]);
     assert_eq!(o.code, 0, "{}", o.stderr);
     assert!(o.stdout.contains("没有待应用的迁移"), "{}", o.stdout);
     assert_eq!(f.applied_count(), 2);
 
     // status：全部已应用
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "status", "-u", &f.url()]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "status",
+        "-u",
+        &f.url(),
+    ]);
     assert_eq!(o.code, 0, "{}", o.stderr);
     assert!(o.stdout.contains("全部已应用"), "{}", o.stdout);
 
     // down：回滚最后一支，posts 没了，users 还在
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "down", "-u", &f.url()]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "down",
+        "-u",
+        &f.url(),
+    ]);
     assert_eq!(o.code, 0, "{}", o.stderr);
     assert!(o.stdout.contains("回滚 20260101002"), "{}", o.stdout);
     assert!(!f.table_exists("posts"));
@@ -208,7 +237,14 @@ fn failed_migration_leaves_markers_untouched() {
     f.mig("20260101001_ok.sql", "CREATE TABLE ok1 (x INTEGER);");
     f.mig("20260101002_bad.sql", "THIS IS NOT SQL;");
 
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "up", "-u", &f.url()]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "up",
+        "-u",
+        &f.url(),
+    ]);
     assert_eq!(o.code, 2, "执行失败应该是退出码 2");
     assert!(!o.stderr.is_empty());
 
@@ -222,10 +258,24 @@ fn down_refuses_when_there_is_no_rollback_script() {
     let f = Fix::new("nodown");
     f.mig("20260101001_a.sql", "CREATE TABLE a (x INTEGER);");
     // 只给正向，不给 down
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "up", "-u", &f.url()]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "up",
+        "-u",
+        &f.url(),
+    ]);
     assert_eq!(o.code, 0, "{}", o.stderr);
 
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "down", "-u", &f.url()]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "down",
+        "-u",
+        &f.url(),
+    ]);
     assert_eq!(o.code, 2, "不可回滚必须失败");
     assert!(o.stderr.contains("没有 down 脚本"), "{}", o.stderr);
     // 表还在：失败就是失败，不能偷偷删
@@ -241,9 +291,23 @@ fn comment_only_down_is_treated_as_not_reversible() {
         "20260101001_a.down.sql",
         "-- 只有注释、没有语句 = 不可回滚\n",
     );
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "up", "-u", &f.url()]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "up",
+        "-u",
+        &f.url(),
+    ]);
     assert_eq!(o.code, 0, "{}", o.stderr);
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "down", "-u", &f.url()]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "down",
+        "-u",
+        &f.url(),
+    ]);
     assert_eq!(o.code, 2);
     assert!(o.stderr.contains("没有 down 脚本"), "{}", o.stderr);
 }
@@ -252,13 +316,27 @@ fn comment_only_down_is_treated_as_not_reversible() {
 fn missing_database_in_record_is_reported_not_guessed() {
     let f = Fix::new("stray");
     f.mig("20260101001_a.sql", "CREATE TABLE a (x INTEGER);");
-    run(&["-d", &f.dir.to_string_lossy(), "migrate", "up", "-u", &f.url()]);
+    run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "up",
+        "-u",
+        &f.url(),
+    ]);
 
     // 把迁移文件删掉，模拟"切到了没有这支迁移的分支"
     fs::remove_file(f.dir.join("20260101001_a.sql")).unwrap();
     f.mig("20260101002_b.sql", "CREATE TABLE b (x INTEGER);");
 
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "down", "-u", &f.url()]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "down",
+        "-u",
+        &f.url(),
+    ]);
     assert_eq!(o.code, 2);
     assert!(o.stderr.contains("不在当前迁移列表"), "{}", o.stderr);
 }
@@ -266,7 +344,13 @@ fn missing_database_in_record_is_reported_not_guessed() {
 #[test]
 fn migrate_new_generates_a_pair_and_refuses_overwrite() {
     let f = Fix::new("new");
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "new", "add_email"]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "new",
+        "add_email",
+    ]);
     assert_eq!(o.code, 0, "{}", o.stderr);
 
     let files: Vec<String> = fs::read_dir(&f.dir)
@@ -283,10 +367,19 @@ fn migrate_new_generates_a_pair_and_refuses_overwrite() {
     assert!(ver.chars().all(|c| c.is_ascii_digit()));
 
     let down_name = files.iter().find(|n| n.contains(".down.")).unwrap();
-    assert!(down_name.starts_with(ver), "{down_name} 应与 {up_name} 同版本");
+    assert!(
+        down_name.starts_with(ver),
+        "{down_name} 应与 {up_name} 同版本"
+    );
 
     // 同一天再建一支：序号 +1
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "new", "add_phone"]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "new",
+        "add_phone",
+    ]);
     assert_eq!(o.code, 0, "{}", o.stderr);
     let second = fs::read_dir(&f.dir)
         .unwrap()
@@ -306,14 +399,34 @@ fn migrate_new_generates_a_pair_and_refuses_overwrite() {
 fn empty_scaffold_is_loadable_but_refused_at_up() {
     // 骨架里 up 只有注释：`status` 要能看到它（文件先存在），`up` 要拒绝执行。
     let f = Fix::new("emptyup");
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "new", "placeholder"]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "new",
+        "placeholder",
+    ]);
     assert_eq!(o.code, 0, "{}", o.stderr);
 
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "status", "-u", &f.url()]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "status",
+        "-u",
+        &f.url(),
+    ]);
     assert_eq!(o.code, 0, "空骨架不该让 status 失败：{}", o.stderr);
     assert!(o.stdout.contains("未应用"), "{}", o.stdout);
 
-    let o = run(&["-d", &f.dir.to_string_lossy(), "migrate", "up", "-u", &f.url()]);
+    let o = run(&[
+        "-d",
+        &f.dir.to_string_lossy(),
+        "migrate",
+        "up",
+        "-u",
+        &f.url(),
+    ]);
     assert_eq!(o.code, 2, "空迁移执行必须失败");
     assert!(o.stderr.contains("没有语句"), "{}", o.stderr);
     assert_eq!(f.applied_count(), 0, "失败的迁移不能记账");
@@ -406,10 +519,7 @@ fn password_is_masked_in_status_output() {
     // 连不上是运行时错误（2），但报错里绝不能出现明文密码
     assert_eq!(o.code, 2);
     let all = format!("{}{}", o.stdout, o.stderr);
-    assert!(
-        !all.contains("supersecret"),
-        "输出里泄露了密码：{all}"
-    );
+    assert!(!all.contains("supersecret"), "输出里泄露了密码：{all}");
 }
 
 #[test]

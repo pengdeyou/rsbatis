@@ -9,8 +9,8 @@
 #![allow(dead_code)]
 
 use rsbatis::{
-    delete, insert, select, update, filter, BelongsTo, Dialect, Entity, FromRow, HasMany,
-    HasOne, ManyToMany, PageRequest, Session, Snowflake, SqliteDriver,
+    delete, filter, insert, select, update, BelongsTo, Entity, FromRow, HasMany, HasOne,
+    ManyToMany, PageRequest, Session, Snowflake, SqliteDriver,
 };
 
 // ---------- 实体定义 ----------
@@ -128,46 +128,49 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     })?;
     assert_eq!(adults.len(), 1);
 
-    let builder = select::<User>().filter(filter!(
-        User.age.between(18, 30) || User.name.in_(["李四"])
-    ));
+    let builder =
+        select::<User>().filter(filter!(User.age.between(18, 30) || User.name.in_(["李四"])));
     assert_eq!(db.all::<User>(&builder)?.len(), 3);
 
     // ---------- 5. 插入 ----------
     // 方式 A：对象式（字段值来自模型，主键自增）
-    let new_user = User { id: 4, name: "赵六".into(), age: Some(25) };
+    let new_user = User {
+        id: 4,
+        name: "赵六".into(),
+        age: Some(25),
+    };
     db.add(&new_user)?;
     // 需要数据库生成的主键时用 insert（实体主键必须是 Option<i64>）
-    let id: i64 = db.insert(&Log { id: None, msg: "started".into() })?;
+    let id: i64 = db.insert(&Log {
+        id: None,
+        msg: "started".into(),
+    })?;
     assert_eq!(id, 1);
 
     // 方式 B：语句式（可写 NULL、可加 ON CONFLICT）
     db.execute(
-        &insert::<User>()
+        insert::<User>()
             .set(User::name(), "孙八")
-            .set_null(User::age())
-            ,
+            .set_null(User::age()),
     )?;
 
     // ---------- 6. 更新（按主键） ----------
     db.execute(
-        &update::<User>()
+        update::<User>()
             .set(User::age(), 21)
-            .filter(filter!(User.id == 1))
-            ,
+            .filter(filter!(User.id == 1)),
     )?;
 
     // ---------- 7. 更新（按条件，命中多行） ----------
     let affected = db.execute(
-        &update::<User>()
+        update::<User>()
             .set(User::age(), 18)
-            .filter(filter!(User.age < 18))
-            ,
+            .filter(filter!(User.age < 18)),
     )?;
     assert!(affected >= 1);
 
     // ---------- 8. 删除 ----------
-    db.execute(&delete::<User>().filter(filter!(User.id == 4)))?;
+    db.execute(delete::<User>().filter(filter!(User.id == 4)))?;
     // 按条件删除同理：delete::<User>().filter(filter!(User.age < 0))
 
     // ---------- 9. 一对一 ----------
@@ -223,8 +226,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // ---------- 14. 雪花 id 主键 ----------
     // 实体上声明一次 `snowflake`：插入时看到 id = 0 就换成新生成的值，
     // 返回值就是落库的那个 id。0 不是合法雪花 id，所以"0 = 没给"是安全的。
-    let id1 = db.insert(&Event { id: 0, name: "created".into() })?;
-    let id2 = db.insert(&Event { id: 0, name: "updated".into() })?;
+    let id1 = db.insert(&Event {
+        id: 0,
+        name: "created".into(),
+    })?;
+    let id2 = db.insert(&Event {
+        id: 0,
+        name: "updated".into(),
+    })?;
     assert!(id2 > id1);
 
     let back: Event = db

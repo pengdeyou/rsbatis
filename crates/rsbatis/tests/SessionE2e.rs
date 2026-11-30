@@ -6,7 +6,7 @@
 #![allow(dead_code)]
 
 use rsbatis::{
-    delete, insert, select, update, filter, Dialect, Entity, FromRow, Session, SqliteDriver,
+    delete, filter, insert, select, update, Dialect, Entity, FromRow, Session, SqliteDriver,
 };
 
 #[derive(Entity, FromRow)]

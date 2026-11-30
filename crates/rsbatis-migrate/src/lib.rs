@@ -14,7 +14,6 @@
 #![forbid(unsafe_code)]
 
 #[path = "MigrateError.rs"]
-
 mod error;
 mod migration;
 mod migrator;

@@ -21,14 +21,28 @@ fn zero_id_is_replaced_and_explicit_id_is_kept() {
         .unwrap();
 
     // id = 0 → 生成
-    let a = db.insert(&Event { id: 0, name: "created".into() }).unwrap();
-    let b = db.insert(&Event { id: 0, name: "updated".into() }).unwrap();
+    let a = db
+        .insert(&Event {
+            id: 0,
+            name: "created".into(),
+        })
+        .unwrap();
+    let b = db
+        .insert(&Event {
+            id: 0,
+            name: "updated".into(),
+        })
+        .unwrap();
     assert!(a > 0 && b > 0);
     assert!(b > a, "同一节点连续发号必须递增");
     assert_eq!(Snowflake::parse(a).1, Snowflake::global().node());
 
     // 显式主键（非 0）不被"纠正"
-    db.add(&Event { id: 7, name: "imported".into() }).unwrap();
+    db.add(&Event {
+        id: 7,
+        name: "imported".into(),
+    })
+    .unwrap();
     let row: Event = db
         .one(&select! { Event where Event.id == 7 })
         .unwrap()

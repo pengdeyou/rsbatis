@@ -40,21 +40,21 @@ fn main() {
         e.as_nanos() as f64 / n as f64
     );
 
-
     // 驱动真实路径：列名共享一份，值是新构造的（不克隆）
     let shared: std::sync::Arc<[String]> = std::sync::Arc::from(names.clone());
     let t = Instant::now();
     let mut sink = 0usize;
     for _ in 0..n {
-        let mut v: Vec<Value> = Vec::with_capacity(8);
-        v.push(Value::I64(42));
-        v.push(Value::Text("hello".to_string()));
-        v.push(Value::I64(7));
-        v.push(Value::F64(1.5));
-        v.push(Value::Bool(true));
-        v.push(Value::Null);
-        v.push(Value::I64(0));
-        v.push(Value::Text("world".to_string()));
+        let v: Vec<Value> = vec![
+            Value::I64(42),
+            Value::Text("hello".to_string()),
+            Value::I64(7),
+            Value::F64(1.5),
+            Value::Bool(true),
+            Value::Null,
+            Value::I64(0),
+            Value::Text("world".to_string()),
+        ];
         let r = Row::from_shared(std::sync::Arc::clone(&shared), v);
         sink += r.columns().len();
     }
@@ -68,15 +68,16 @@ fn main() {
     let t = Instant::now();
     let mut sink = 0usize;
     for _ in 0..n {
-        let mut v: Vec<Value> = Vec::with_capacity(8);
-        v.push(Value::I64(42));
-        v.push(Value::Text("hello".to_string()));
-        v.push(Value::I64(7));
-        v.push(Value::F64(1.5));
-        v.push(Value::Bool(true));
-        v.push(Value::Null);
-        v.push(Value::I64(0));
-        v.push(Value::Text("world".to_string()));
+        let v: Vec<Value> = vec![
+            Value::I64(42),
+            Value::Text("hello".to_string()),
+            Value::I64(7),
+            Value::F64(1.5),
+            Value::Bool(true),
+            Value::Null,
+            Value::I64(0),
+            Value::Text("world".to_string()),
+        ];
         let r = Row::new(names.clone(), v);
         sink += r.columns().len();
     }

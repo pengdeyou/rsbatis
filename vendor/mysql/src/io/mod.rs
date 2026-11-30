@@ -29,7 +29,9 @@ use crate::error::{
 };
 
 mod co;
-pub use co::{set_io_hooks, CoSocket, ReadHook, WriteHook, CO_CONNECTS, CO_READ_CALLS, CO_WRITE_CALLS};
+pub use co::{
+    set_io_hooks, CoSocket, ReadHook, WriteHook, CO_CONNECTS, CO_READ_CALLS, CO_WRITE_CALLS,
+};
 mod tcp;
 mod tls;
 

@@ -1,4 +1,3 @@
-
 //! 多对多预加载在真实 MariaDB 上（含"关联表先命中再查子表"的两次往返）。
 
 #![cfg(feature = "mysql")]
@@ -65,7 +64,10 @@ fn many_to_many_on_mariadb() {
         .unwrap();
     let got = db.many_to_many(&rel, &ss, |s| s.id).unwrap();
     assert_eq!(3, got.len());
-    assert_eq!(vec![10, 11], got[0].iter().map(|c| c.id).collect::<Vec<_>>());
+    assert_eq!(
+        vec![10, 11],
+        got[0].iter().map(|c| c.id).collect::<Vec<_>>()
+    );
     assert_eq!(vec![11], got[1].iter().map(|c| c.id).collect::<Vec<_>>());
     assert!(got[2].is_empty());
 }
@@ -80,7 +82,12 @@ fn orphan_link_skipped_on_mariadb() {
         .unwrap();
     let rel = ManyToMany::<C>::new("m2m_e", E::s_id(), E::c_id(), C::id(), |c| c.id);
     let ss: Vec<S> = db
-        .all(SelectStmt::new("m2m_s").column("id").column("name").build(db.dialect()))
+        .all(
+            SelectStmt::new("m2m_s")
+                .column("id")
+                .column("name")
+                .build(db.dialect()),
+        )
         .unwrap();
     let got = db.many_to_many(&rel, &ss, |s| s.id).unwrap();
     // 子集合里按 id 找 99 不存在 → 跳过，不 panic

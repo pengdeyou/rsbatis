@@ -234,7 +234,12 @@ impl InsertStmt {
         }
     }
 
-    pub(crate) fn append_returning(&self, out: &mut String, d: Dialect, warnings: &mut Vec<String>) {
+    pub(crate) fn append_returning(
+        &self,
+        out: &mut String,
+        d: Dialect,
+        warnings: &mut Vec<String>,
+    ) {
         if self.returning.is_empty() {
             return;
         }

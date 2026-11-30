@@ -4,15 +4,15 @@
 //! 转成业务想要的 Rust 类型。转换是**严格**的：`i64` 读进 `i32` 会检查范围，
 //! 类型不符直接报错，绝不静默截断。
 
-#[path = "FromValue.rs"]
-pub mod from_value;
-pub use from_value::FromValue;
-
 use std::sync::Arc;
 
 use rsbatis_core::Value;
 
 use crate::error::DriverError;
+
+#[path = "FromValue.rs"]
+pub mod from_value;
+pub use from_value::FromValue;
 
 /// 一行结果。
 ///

@@ -7,15 +7,15 @@
 //! 调用方需要强一致时，自己显式开事务（`session.transaction()`）再调 `paginate`，
 //! 由调用方决定隔离级别与代价——而不是由库偷偷决定。
 
-#[path = "PageRequest.rs"]
-pub mod page_request;
-pub use page_request::PageRequest;
-
 use rsbatis_core::SelectStmt;
 
 use rsbatis_driver::{Driver, DriverError, ErrorKind};
 
 use crate::{FromRow, Session};
+
+#[path = "PageRequest.rs"]
+pub mod page_request;
+pub use page_request::PageRequest;
 
 /// 一页数据 + 总数。
 #[derive(Clone, Debug)]

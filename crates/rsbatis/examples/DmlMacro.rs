@@ -13,9 +13,7 @@ struct User {
 }
 
 fn dump(db: &mut Session<SqliteDriver>) -> Vec<String> {
-    let mut rows: Vec<User> = db
-        .all(&SelectStmt::for_entity::<User>())
-        .unwrap();
+    let mut rows: Vec<User> = db.all(SelectStmt::for_entity::<User>()).unwrap();
     rows.sort_by_key(|u| u.id);
     rows.into_iter()
         .map(|u| format!("  #{} {:<4} age={}", u.id, u.name, u.age))

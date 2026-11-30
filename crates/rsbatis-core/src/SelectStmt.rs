@@ -9,6 +9,11 @@
 //! 悄悄删掉它，而是把说明放进 `Sql::warnings`。调用方可以因此决定换方案，而不是
 //! 在运行期才发现"我以为拿到了自增 id"。
 
+use crate::dialect::Dialect;
+use crate::expr::Expr;
+use crate::render::{render_expr, render_expr_q};
+use crate::value::{IntoValue, Value};
+
 #[path = "Sql.rs"]
 pub mod sql;
 pub use sql::Sql;
@@ -39,14 +44,6 @@ pub use update_stmt::UpdateStmt;
 #[path = "DeleteStmt.rs"]
 pub mod delete_stmt;
 pub use delete_stmt::DeleteStmt;
-
-use crate::dialect::Dialect;
-
-use crate::expr::Expr;
-
-use crate::render::{render_expr, render_expr_q};
-
-use crate::value::{IntoValue, Value};
 
 /// `Order` 的更好读的别名：`Order` 这个名字在电商/交易类项目里几乎一定被实体占用
 /// （`struct Order`），两者一起 `use` 会撞名。排序语义用 `SortOrder` 不会歧义：
@@ -270,7 +267,8 @@ impl SelectStmt {
 
     /// `INTERSECT`：交集。
     pub fn intersect(mut self, sub: &SelectStmt) -> Self {
-        self.unions.push((UnionKind::Intersect, Box::new(sub.clone())));
+        self.unions
+            .push((UnionKind::Intersect, Box::new(sub.clone())));
         self
     }
 

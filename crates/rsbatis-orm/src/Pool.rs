@@ -6,17 +6,16 @@
 //! MVP 真正需要的只有三件事：复用连接、上限、**归还前保证事务已结束**——
 //! 一个 `Mutex<Vec<D>>` 加一次 `in_transaction()` 检查就够了。
 
-#[path = "PooledConn.rs"]
-pub mod pooled_conn;
-pub use pooled_conn::PooledConn;
-
 use std::ops::{Deref, DerefMut};
-
 use std::sync::{Arc, Mutex};
 
 use rsbatis_core::{Dialect, Sql};
 
 use rsbatis_driver::{Driver, DriverError, ErrorKind, Row};
+
+#[path = "PooledConn.rs"]
+pub mod pooled_conn;
+pub use pooled_conn::PooledConn;
 
 type Factory<D> = Arc<dyn Fn() -> Result<D, DriverError> + Send + Sync>;
 

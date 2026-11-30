@@ -621,7 +621,6 @@ fn field_column(f: &Field, ident: &syn::Ident) -> syn::Result<String> {
 }
 
 /// 字段级属性：`(列名, 是否主键)`。
-
 /// `snowflake` 主键要求字段类型就是 `i64`：`Option<i64>` 语义上是"可以不给"，
 /// 而雪花 id 在写库前就已经有值，不需要那个空态。
 fn nullable_false_ok(ty: &Type) -> bool {
@@ -1539,7 +1538,10 @@ mod tests {
     #[test]
     fn update_expands_multiple_fields_in_order() {
         let out = upd(r#"User { name: "x", age: 1 }"#).unwrap();
-        let (n, a) = (out.find(":: name ()").unwrap(), out.find(":: age ()").unwrap());
+        let (n, a) = (
+            out.find(":: name ()").unwrap(),
+            out.find(":: age ()").unwrap(),
+        );
         assert!(n < a, "字段顺序应保持书写顺序，got: {out}");
     }
 

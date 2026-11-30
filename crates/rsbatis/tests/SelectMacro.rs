@@ -2,7 +2,7 @@
 
 #![allow(dead_code)]
 
-use rsbatis::{select, filter, Dialect, Entity};
+use rsbatis::{filter, select, Dialect, Entity};
 
 #[derive(Entity)]
 #[rsbatis(table = "users")]

@@ -1,4 +1,3 @@
-
 //! `INTERSECT` / `EXCEPT` 在真实 SQLite 上，并验证混用优先级确实是引擎语义。
 
 #![cfg(feature = "sqlite")]
@@ -109,9 +108,11 @@ fn intersect_then_union_matches_left_associative() {
 #[test]
 fn except_with_filteron_first_segment() {
     let mut db = seeded();
-    let left = SelectStmt::new("s_a")
-        .column("v")
-        .and_filter(Expr::cmp(BinOp::Lt, Expr::col("s_a", "v"), Expr::lit(4_i64)));
+    let left = SelectStmt::new("s_a").column("v").and_filter(Expr::cmp(
+        BinOp::Lt,
+        Expr::col("s_a", "v"),
+        Expr::lit(4_i64),
+    ));
     let stmt = left
         .except(&SelectStmt::new("s_b").column("v"))
         .order_by(Expr::bare_col("v"), SortOrder::Asc);
@@ -126,11 +127,6 @@ fn count_of_except_is_rows_after_difference() {
         .column("v")
         .except(&SelectStmt::new("s_b").column("v"));
     let c = stmt.build_count(db.dialect());
-    let total: i64 = db
-        .first(c)
-        .unwrap()
-        .unwrap()
-        .get::<i64>(0)
-        .unwrap();
+    let total: i64 = db.first(c).unwrap().unwrap().get::<i64>(0).unwrap();
     assert_eq!(2, total, "差集是 1 与 4 两行");
 }

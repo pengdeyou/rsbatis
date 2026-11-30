@@ -74,7 +74,10 @@ fn sqlite_target(url: &str) -> Result<Option<String>, DriverError> {
     })?;
     // `sqlite::memory:` 是 libsqlite 自己的写法，顺手认掉
     let rest = rest.strip_prefix("//").unwrap_or(rest);
-    let rest = rest.strip_prefix(":memory:").map(|_| ":memory:").unwrap_or(rest);
+    let rest = rest
+        .strip_prefix(":memory:")
+        .map(|_| ":memory:")
+        .unwrap_or(rest);
 
     if rest.is_empty() || rest == ":memory:" {
         return Ok(None);
@@ -285,7 +288,10 @@ mod tests {
     #[test]
     fn relative_path_uses_sqlalchemy_slashes() {
         // 三段斜杠 = 相对路径（不是 /app.db）
-        assert_eq!(sqlite_target("sqlite:///app.db").unwrap().unwrap(), "app.db");
+        assert_eq!(
+            sqlite_target("sqlite:///app.db").unwrap().unwrap(),
+            "app.db"
+        );
         assert_eq!(
             sqlite_target("sqlite://data/a.db").unwrap().unwrap(),
             "data/a.db"
@@ -316,8 +322,7 @@ mod tests {
     #[test]
     fn open_in_memory_returns_usable_session() {
         let mut db = Engine::open("sqlite://:memory:").unwrap();
-        db.execute_batch("CREATE TABLE t (a INTEGER)")
-            .unwrap();
+        db.execute_batch("CREATE TABLE t (a INTEGER)").unwrap();
         let rows = db
             .fetch(rsbatis_core::SelectStmt::new("t").column("a"))
             .unwrap();
@@ -335,8 +340,7 @@ mod tests {
         // 写成 `sqlite://{path}`（两段）会被解析成相对路径 `tmp/...` 而打不开——
         // 我第一版测试就是这么挂的，说明这条规则必须显式告诉用户。
         {
-            let mut db = Engine::open(&format!("sqlite:///{}", path.display()))
-                .unwrap();
+            let mut db = Engine::open(&format!("sqlite:///{}", path.display())).unwrap();
             db.execute_batch("CREATE TABLE t (a INTEGER)").unwrap();
         }
         assert!(path.exists());
@@ -347,8 +351,7 @@ mod tests {
     #[test]
     fn engine_forwards_transactions() {
         let mut db = Engine::open("sqlite://:memory:").unwrap();
-        db.execute_batch("CREATE TABLE t (a INTEGER)")
-            .unwrap();
+        db.execute_batch("CREATE TABLE t (a INTEGER)").unwrap();
         let mut tx = db.transaction().unwrap();
         tx.execute(rsbatis_core::InsertStmt::new("t").set_raw("a", 1.into()))
             .unwrap();

@@ -1,4 +1,3 @@
-
 //! 基于关系元数据的 `EXISTS` 过滤（`has()` 的 Rust 形态）。
 //!
 //! SQLAlchemy 里是 `User.has(Post)` / `~User.has(Post)`；这里描述符直接产出
@@ -7,8 +6,7 @@
 #![cfg(feature = "sqlite")]
 
 use rsbatis::{
-    BinOp, Entity, Expr, FromRow, HasMany, ManyToMany, SelectStmt, Session, SqliteDriver,
-    SortOrder,
+    BinOp, Entity, Expr, FromRow, HasMany, ManyToMany, SelectStmt, Session, SortOrder, SqliteDriver,
 };
 
 #[derive(Entity, FromRow, Debug)]
@@ -215,7 +213,10 @@ fn many_to_many_not_exists() {
         title: String,
     }
     let rows: Vec<R> = db.all(sql).unwrap();
-    assert_eq!(vec!["p2", "p3"], rows.into_iter().map(|r| r.title).collect::<Vec<_>>());
+    assert_eq!(
+        vec!["p2", "p3"],
+        rows.into_iter().map(|r| r.title).collect::<Vec<_>>()
+    );
 }
 
 #[test]

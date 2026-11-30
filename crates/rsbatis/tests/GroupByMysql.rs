@@ -131,9 +131,7 @@ fn left_join_group_by_on_mysql() {
         name: String,
         cnt: i64,
     }
-    let rows: Vec<NameCount> = db
-        .all(stmt.build(db.dialect()))
-        .expect("LEFT JOIN 分组");
+    let rows: Vec<NameCount> = db.all(stmt.build(db.dialect())).expect("LEFT JOIN 分组");
     assert_eq!(
         rows.iter()
             .map(|r| (r.name.as_str(), r.cnt))

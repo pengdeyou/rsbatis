@@ -202,9 +202,7 @@ fn duplicate_parents_get_same_children() {
         .expect("查父");
     let twice = vec![users[0].clone(), users[0].clone()];
 
-    let posts = db
-        .has_many(&posts_of(), &twice, |u| u.id)
-        .expect("预加载");
+    let posts = db.has_many(&posts_of(), &twice, |u| u.id).expect("预加载");
     assert_eq!(2, posts[0].len());
     assert_eq!(2, posts[1].len(), "同一个父出现两次，两次都要拿到子");
 }

@@ -23,6 +23,16 @@
 //! MVP 只支持整数外键（`Column<i64>`）。字符串/UUID 外键会让整个描述符多一层泛型，
 //! 收益不明显——真正的复合主键场景需要另外一套 API，那是 v0.5 的事。
 
+use std::collections::HashMap;
+use std::marker::PhantomData;
+
+use rsbatis_core::{select, BinOp, Column, Entity, Expr, JoinKind, SelectStmt};
+
+use rsbatis_driver::{Driver, DriverError, ErrorKind, Row};
+
+use crate::from_row::FromRow;
+use crate::session::Session;
+
 #[path = "HasMany.rs"]
 pub mod has_many;
 pub use has_many::HasMany;
@@ -32,18 +42,6 @@ pub use has_one::HasOne;
 #[path = "BelongsTo.rs"]
 pub mod belongs_to;
 pub use belongs_to::BelongsTo;
-
-use std::collections::HashMap;
-
-use std::marker::PhantomData;
-
-use rsbatis_core::{select, BinOp, Column, Entity, Expr, JoinKind, SelectStmt};
-
-use rsbatis_driver::{Driver, DriverError, ErrorKind, Row};
-
-use crate::from_row::FromRow;
-
-use crate::session::Session;
 
 /// 多对多：父与子靠一张**关联表**连着，两边表里都没有对方的列。
 ///
@@ -111,11 +109,7 @@ impl<C> ManyToMany<C> {
     /// 代价是多一层 JOIN；收益是这条 EXISTS 与 `many_to_many` 的口径一致
     /// （那边也会跳过孤儿关联）。
     pub fn exists_filter(&self, parent_col: Column<i64>) -> Expr {
-        let on = Expr::cmp(
-            BinOp::Eq,
-            self.child_col.expr(),
-            self.link_child.expr(),
-        );
+        let on = Expr::cmp(BinOp::Eq, self.child_col.expr(), self.link_child.expr());
         let sub = SelectStmt::new(self.link_table)
             .column_expr(Expr::lit(1_i64).as_("__exists"))
             .join_table(JoinKind::Inner, self.child_col.base_table(), on)

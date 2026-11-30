@@ -71,9 +71,7 @@ fn roundtrip_keeps_microseconds_and_compares_as_time() {
             .filter(Event::name().eq("早")),
     )
     .unwrap();
-    let all2: Vec<Event> = db
-        .all(select! { Event order_by Event.id asc })
-        .unwrap();
+    let all2: Vec<Event> = db.all(select! { Event order_by Event.id asc }).unwrap();
     assert_eq!(late, all2[0].created);
 }
 

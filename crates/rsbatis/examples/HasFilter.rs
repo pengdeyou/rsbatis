@@ -1,4 +1,3 @@
-
 //! 关系过滤：把"有没有子行"直接当 WHERE 条件。
 //!
 //! SQLAlchemy 是 `User.has(Post)`；这里是 `rel.exists_filter(User::id())`，
@@ -6,7 +5,9 @@
 //!
 //! 运行：`cargo run -p rsbatis --features sqlite --example HasFilter`
 
-use rsbatis::{BinOp, Entity, Expr, FromRow, HasMany, SelectStmt, Session, SortOrder, SqliteDriver};
+use rsbatis::{
+    BinOp, Entity, Expr, FromRow, HasMany, SelectStmt, Session, SortOrder, SqliteDriver,
+};
 
 #[derive(Entity, FromRow, Debug)]
 #[rsbatis(table = "author")]
@@ -52,7 +53,10 @@ fn main() {
         .order_by(Expr::bare_col("name"), SortOrder::Asc);
     println!("SQL: {}", db.explain(&stmt).text);
     let rows: Vec<NameRow> = db.all(&stmt).unwrap();
-    println!("有文章的作者: {:?}\n", rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>());
+    println!(
+        "有文章的作者: {:?}\n",
+        rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>()
+    );
 
     // 2) 一篇都没写的作者
     let stmt = SelectStmt::new("author")
@@ -60,7 +64,10 @@ fn main() {
         .and_filter(rel.not_exists_filter(Author::id()))
         .order_by(Expr::bare_col("name"), SortOrder::Asc);
     let rows: Vec<NameRow> = db.all(&stmt).unwrap();
-    println!("一篇文章都没有: {:?}\n", rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>());
+    println!(
+        "一篇文章都没有: {:?}\n",
+        rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>()
+    );
 
     // 3) 只算"已发布"：给子查询叠加条件
     let mut sub = rel.exists_sub(Author::id());
@@ -75,6 +82,9 @@ fn main() {
         .order_by(Expr::bare_col("name"), SortOrder::Asc);
     println!("SQL: {}", db.explain(&stmt).text);
     let rows: Vec<NameRow> = db.all(&stmt).unwrap();
-    println!("有已发布文章的作者: {:?}", rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>());
+    println!(
+        "有已发布文章的作者: {:?}",
+        rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>()
+    );
     println!("（小李那篇 b1 已发布、老王的 a1 已发布，两人都命中）");
 }

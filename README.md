@@ -376,16 +376,21 @@ JoinE2e`、`cargo run --example QuickStart` 是现在的写法。
 
 ```
 crates/
-  rsbatis-core/      src/{value,expr,column,dialect,render,stmt}.rs   tests/{golden,dml,join,alias}.rs
+  rsbatis-core/      src/{Dialect,Expr,Column,Value,Snowflake,SelectStmt,Render}.rs
+                     + 一类一文件拆出的 {Order,Join,JoinKind,Cte,ConflictSet,Sql,
+                     InsertStmt,UpdateStmt,DeleteStmt,BinOp,ArithOp,Window,Frame,
+                     FrameBound,IdError,IntoValue,UnionKind}.rs
+                     tests/{Golden,Dml,Join,Alias,GroupBy,SetOps,ValueModel,Window}.rs
   rsbatis-macros/    src/lib.rs                                       (rewriter + derives + ui baseline)
-  rsbatis-driver/    src/{sqlite,mysql_driver,sql_split,row}.rs        tests/{sqlite_crud,mysql_crud,batch_strict}.rs
-  rsbatis-orm/       src/{session,from_row,pool,relation}.rs
-  rsbatis-migrate/   src/{migration,migrator,store}.rs
+  rsbatis-driver/    src/{MySqlDriver,SqliteDriver,Row,SqlSplit,ValueConv,DriverError}.rs
+                     + {ErrorKind,FromValue}.rs   tests/{SqliteCrud,MysqlCrud,BatchStrict}.rs
+  rsbatis-orm/       src/{Session,FromRow,Pool,ManyToMany,Page}.rs
+                     + {Transaction,PooledConn,PageRequest,HasMany,HasOne,BelongsTo}.rs
+  rsbatis-migrate/   src/{Migration,Migrator,Applied,MigrateError}.rs  + Status.rs
   rsbatis/           src/lib.rs  examples/{QuickStart,Queries,JoinAndAlias,Relations,Migrations}.rs
   rsboot/            reserved
 scripts/             bump-version.sh, publish.sh, dev-mysql.sh
 .github/workflows/   ci.yml (fmt + clippy -D warnings + tests on SQLite & MySQL 8)
-```
 
 ## Build and test
 

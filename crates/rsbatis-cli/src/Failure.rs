@@ -45,10 +45,7 @@ impl From<MigrateError> for Failure {
 
 impl From<DriverError> for Failure {
     fn from(e: DriverError) -> Self {
-        Failure::Runtime(format!(
-            "数据库错误（{:?}）：{}",
-            e.kind, e.message
-        ))
+        Failure::Runtime(format!("数据库错误（{:?}）：{}", e.kind, e.message))
     }
 }
 
@@ -85,9 +82,7 @@ fn resolve_url(cli: &Cli, env_url: Option<String>) -> Result<String, Failure> {
         .or(env_url)
         .filter(|u| !u.trim().is_empty())
         .ok_or_else(|| {
-            usage(
-                "没有数据库 URL。用 `--url sqlite:///app.db`，或设置环境变量 DATABASE_URL",
-            )
+            usage("没有数据库 URL。用 `--url sqlite:///app.db`，或设置环境变量 DATABASE_URL")
         })
 }
 
@@ -153,7 +148,9 @@ fn status(cli: &Cli, env_url: Option<String>) -> CmdResult {
         ));
     }
     if pending > 0 {
-        out.push_str(&format!("\n还有 {pending} 支未应用：`rsbatis migrate up`\n"));
+        out.push_str(&format!(
+            "\n还有 {pending} 支未应用：`rsbatis migrate up`\n"
+        ));
     } else {
         out.push_str("\n全部已应用。\n");
     }
@@ -188,7 +185,12 @@ fn up_dry_run(cli: &Cli, to: Option<i64>) -> CmdResult {
             continue;
         }
         n += 1;
-        out.push_str(&format!("-- {} {}\n{}\n", m.version, m.name, m.up.trim_end()));
+        out.push_str(&format!(
+            "-- {} {}\n{}\n",
+            m.version,
+            m.name,
+            m.up.trim_end()
+        ));
     }
     if n == 0 {
         return Ok("（没有待执行的迁移）\n".to_string());
@@ -233,9 +235,7 @@ fn up(cli: &Cli, env_url: Option<String>, to: Option<i64>) -> CmdResult {
             out.push_str(&format!("\n已应用 {} 支，当前版本 {v}\n", done.len()));
         }
         if is_mysql && !migrator.supports_transactional_ddl() {
-            out.push_str(
-                "注意：MySQL/MariaDB 的 DDL 会隐式提交，中途失败时已执行语句不回滚。\n",
-            );
+            out.push_str("注意：MySQL/MariaDB 的 DDL 会隐式提交，中途失败时已执行语句不回滚。\n");
         }
         Ok(out)
     })
@@ -297,7 +297,10 @@ fn with_lock<T>(
     // 无论成功失败都放锁；放锁失败本身不该覆盖真正的错误
     if let Err(e) = release_lock(db) {
         return match r {
-            Ok(_) => Err(Failure::Runtime(format!("迁移完成但放锁失败：{}", e.message()))),
+            Ok(_) => Err(Failure::Runtime(format!(
+                "迁移完成但放锁失败：{}",
+                e.message()
+            ))),
             Err(orig) => Err(orig),
         };
     }
@@ -309,9 +312,9 @@ const LOCK_WAIT_SECS: u32 = 30;
 
 fn acquire_lock(db: &mut Session<Engine>, wait: u32) -> Result<(), Failure> {
     let sql = Sql::raw(format!("SELECT GET_LOCK('{LOCK_NAME}', {wait})"));
-    let row = db.first(&sql)?.ok_or_else(|| {
-        Failure::Runtime("GET_LOCK 没有返回结果".to_string())
-    })?;
+    let row = db
+        .first(&sql)?
+        .ok_or_else(|| Failure::Runtime("GET_LOCK 没有返回结果".to_string()))?;
     match row.get::<i64>(0) {
         Ok(1) => Ok(()),
         Ok(0) => Err(Failure::Runtime(format!(

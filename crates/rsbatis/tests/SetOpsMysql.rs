@@ -1,4 +1,3 @@
-
 //! `INTERSECT` / `EXCEPT` 在真实 MariaDB 上。
 //!
 //! 关键：MariaDB 遵循 SQL 标准，INTERSECT 优先级**高于** UNION，

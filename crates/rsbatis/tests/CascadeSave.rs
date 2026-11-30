@@ -1,9 +1,8 @@
-
 //! 级联写入（`save-update` 的显式版）：父 + 子一起插，父的自增 id 回填到子。
 
 #![cfg(feature = "sqlite")]
 
-use rsbatis::{Entity, FromRow, SelectStmt, Session, SqliteDriver, SortOrder};
+use rsbatis::{Entity, FromRow, SelectStmt, Session, SortOrder, SqliteDriver};
 
 #[derive(Entity, FromRow, Debug, Clone)]
 #[rsbatis(table = "c_dept")]
@@ -52,8 +51,14 @@ fn fresh() -> Session<SqliteDriver> {
 fn insert_tree_fills_parent_id_into_children() {
     let mut db = fresh();
     let mut depts = vec![
-        Dept { id: None, name: "研发".into() },
-        Dept { id: None, name: "销售".into() },
+        Dept {
+            id: None,
+            name: "研发".into(),
+        },
+        Dept {
+            id: None,
+            name: "销售".into(),
+        },
     ];
     let drafts = [vec!["张三", "李四"], vec!["王五"]];
     let (pc, cc) = db
@@ -75,7 +80,11 @@ fn insert_tree_fills_parent_id_into_children() {
         .unwrap();
 
     assert_eq!((2, 3), (pc, cc));
-    assert_eq!((Some(1), Some(2)), (depts[0].id, depts[1].id), "父的 id 被回填");
+    assert_eq!(
+        (Some(1), Some(2)),
+        (depts[0].id, depts[1].id),
+        "父的 id 被回填"
+    );
 
     let staff: Vec<Staff> = db
         .all(
@@ -102,15 +111,30 @@ fn insert_tree_fills_parent_id_into_children() {
 #[test]
 fn insert_tree_rolls_back_all_on_child_failure() {
     let mut db = fresh();
-    let mut depts = vec![Dept { id: None, name: "研发".into() }];
+    let mut depts = vec![Dept {
+        id: None,
+        name: "研发".into(),
+    }];
     // 造一个必然失败的子：同一个显式主键插两次，第二条撞唯一约束。
     // 注意不能靠"两个 None"制造冲突——None 会让数据库各自自增，两条都合法。
-    let result = db.insert_tree(&mut depts, |d, id| d.id = Some(id), |d| {
-        vec![
-            Staff { id: Some(5), dept_id: d.id.unwrap_or(0), name: "ok".into() },
-            Staff { id: Some(5), dept_id: d.id.unwrap_or(0), name: "dup".into() },
-        ]
-    });
+    let result = db.insert_tree(
+        &mut depts,
+        |d, id| d.id = Some(id),
+        |d| {
+            vec![
+                Staff {
+                    id: Some(5),
+                    dept_id: d.id.unwrap_or(0),
+                    name: "ok".into(),
+                },
+                Staff {
+                    id: Some(5),
+                    dept_id: d.id.unwrap_or(0),
+                    name: "dup".into(),
+                },
+            ]
+        },
+    );
     assert!(result.is_err(), "重复主键必须让整批失败，got: {result:?}");
 
     // 父也不该留下
@@ -130,7 +154,10 @@ fn insert_tree_rolls_back_all_on_child_failure() {
 #[test]
 fn insert_tree_with_no_children() {
     let mut db = fresh();
-    let mut depts = vec![Dept { id: None, name: "空部门".into() }];
+    let mut depts = vec![Dept {
+        id: None,
+        name: "空部门".into(),
+    }];
     let (pc, cc) = db
         .insert_tree(&mut depts, |d, id| d.id = Some(id), |_| Vec::<Staff>::new())
         .unwrap();
@@ -152,17 +179,26 @@ fn insert_tree_empty_input() {
 fn insert_uses_returning_and_returns_real_pk() {
     let mut db = fresh();
     let id1 = db
-        .insert(&Dept { id: None, name: "A".into() })
+        .insert(&Dept {
+            id: None,
+            name: "A".into(),
+        })
         .unwrap();
     let id2 = db
-        .insert(&Dept { id: None, name: "B".into() })
+        .insert(&Dept {
+            id: None,
+            name: "B".into(),
+        })
         .unwrap();
     assert_eq!(1, id1);
     assert_eq!(2, id2);
 
     // 走 RETURNING 的话，给一个显式主键也能原样拿回
     let id_y = db
-        .insert(&Dept { id: Some(77), name: "Y".into() })
+        .insert(&Dept {
+            id: Some(77),
+            name: "Y".into(),
+        })
         .unwrap();
     assert_eq!(77, id_y, "RETURNING 路径拿的是真实主键，不是自增计数器");
 }
@@ -170,13 +206,20 @@ fn insert_uses_returning_and_returns_real_pk() {
 #[test]
 fn nested_insert_tree_is_rejected() {
     let mut db = fresh();
-    let mut outer = vec![Dept { id: None, name: "外层".into() }];
+    let mut outer = vec![Dept {
+        id: None,
+        name: "外层".into(),
+    }];
     let mut inner_ids: Vec<i64> = Vec::new();
     let res: Result<(), rsbatis::DriverError> = (|| {
-        db.insert_tree(&mut outer, |d, id| d.id = Some(id), |d| {
-            inner_ids.push(d.id.unwrap_or(0));
-            Vec::<Staff>::new()
-        })?;
+        db.insert_tree(
+            &mut outer,
+            |d, id| d.id = Some(id),
+            |d| {
+                inner_ids.push(d.id.unwrap_or(0));
+                Vec::<Staff>::new()
+            },
+        )?;
         Ok(())
     })();
     assert!(res.is_ok(), "单层 insert_tree 应当成功：{res:?}");
@@ -199,11 +242,10 @@ fn sqlite_without_declared_pk_is_rejected() {
         .unwrap();
     // 没有 #[rsbatis(primary_key)]：SQLite 上拒绝回填，而不是给出 rowid 当主键
     let err = db
-        .insert(&NoPk { id: None, note: "x".into() })
+        .insert(&NoPk {
+            id: None,
+            note: "x".into(),
+        })
         .unwrap_err();
-    assert!(
-        err.message.contains("没有声明主键"),
-        "got: {}",
-        err.message
-    );
+    assert!(err.message.contains("没有声明主键"), "got: {}", err.message);
 }

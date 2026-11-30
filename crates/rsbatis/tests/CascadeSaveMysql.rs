@@ -60,10 +60,16 @@ fn insert_autoincrement() {
         None => return,
     };
     let a = db
-        .insert(&Dept { id: None, name: "A".into() })
+        .insert(&Dept {
+            id: None,
+            name: "A".into(),
+        })
         .unwrap();
     let b = db
-        .insert(&Dept { id: None, name: "B".into() })
+        .insert(&Dept {
+            id: None,
+            name: "B".into(),
+        })
         .unwrap();
     assert_eq!((1, 2), (a, b));
 }

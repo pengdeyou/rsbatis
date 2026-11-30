@@ -4,11 +4,11 @@
 //! 原生参数类型（`rusqlite::ToSql` / `mysql_async::Value` / `tokio_postgres::types::ToSql`）。
 //! 这一层不依赖任何驱动，因此可以单独发布、单独测试。
 
+use std::fmt;
+
 #[path = "IntoValue.rs"]
 pub mod into_value;
 pub use into_value::IntoValue;
-
-use std::fmt;
 
 /// 运行时的参数值。
 ///

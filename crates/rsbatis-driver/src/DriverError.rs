@@ -5,11 +5,11 @@
 //! 唯一键冲突在 PG 是 `23505`、MySQL 是 `1062`、SQLite 是
 //! `SQLITE_CONSTRAINT_UNIQUE`，归一到 [`ErrorKind::UniqueViolation`]。
 
+use std::fmt;
+
 #[path = "ErrorKind.rs"]
 pub mod error_kind;
 pub use error_kind::ErrorKind;
-
-use std::fmt;
 
 #[derive(Clone, Debug)]
 pub struct DriverError {

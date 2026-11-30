@@ -27,7 +27,6 @@
 #![forbid(unsafe_code)]
 
 #[path = "Cli.rs"]
-
 mod args;
 #[path = "Failure.rs"]
 mod commands;

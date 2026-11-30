@@ -33,15 +33,13 @@
 //! 没有 `Mutex`、没有跨线程排队。争用失败就重读重试，最坏情况是同一毫秒内
 //! 多个线程轮流拿到相邻序列号。
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
+
 #[path = "IdError.rs"]
 pub mod id_error;
 pub use id_error::IdError;
-
-use std::sync::atomic::{AtomicU64, Ordering};
-
-use std::sync::OnceLock;
-
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const SEQ_BITS: u64 = 12;
 
@@ -111,7 +109,7 @@ impl Snowflake {
             let last_seq = last & SEQ_MASK;
 
             let mut now_ms = unix_ms();
-            let mut seq;
+            let seq;
 
             if now_ms < last_ms {
                 let backward = last_ms - now_ms;
@@ -258,10 +256,8 @@ mod tests {
         let sf = Snowflake::new(0).unwrap();
         // 伪造一个"未来"的状态，模拟时钟往回跳了很久。
         let fake_future_ms = unix_ms() + 1_000_000;
-        sf.state.store(
-            (fake_future_ms as u64) << MS_SHIFT,
-            Ordering::Relaxed,
-        );
+        sf.state
+            .store((fake_future_ms as u64) << MS_SHIFT, Ordering::Relaxed);
         match sf.next() {
             Err(IdError::ClockMovedBackwards { backward_ms }) => {
                 assert!(backward_ms > MAX_BACKWARD_MS);

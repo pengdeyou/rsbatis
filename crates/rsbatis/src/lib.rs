@@ -49,12 +49,12 @@ pub use rsbatis_macros::FromRow;
 // 执行层：只有开了对应 feature 才出现，避免不用数据库的人被迫编译 rusqlite
 #[cfg(feature = "mysql")]
 pub use rsbatis_driver::mysql_driver::MySqlDriver;
+#[cfg(feature = "mysql")]
+pub use rsbatis_driver::set_mysql_socket_hooks;
 #[cfg(feature = "sqlite")]
 pub use rsbatis_driver::sqlite::SqliteDriver;
 #[cfg(any(feature = "sqlite", feature = "mysql"))]
 pub use rsbatis_driver::{Driver, DriverError, ErrorKind, Row};
-#[cfg(feature = "mysql")]
-pub use rsbatis_driver::set_mysql_socket_hooks;
 
 // Session / 事务 / FromRow：开了任意驱动就能用
 #[cfg(feature = "orm")]

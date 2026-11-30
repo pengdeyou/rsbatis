@@ -36,10 +36,7 @@ fn main() {
 
     // 2) UNION：金额去重 —— 两个渠道都有 100，只算一次
     let distinct = online.clone().union(&offline);
-    println!(
-        "2) UNION（去重）\nSQL: {}\n",
-        db.explain(&distinct).text
-    );
+    println!("2) UNION（去重）\nSQL: {}\n", db.explain(&distinct).text);
     let rows: Vec<Amount> = db.all(&distinct).unwrap();
     println!("   行数 = {}（100 被合并）", rows.len());
 

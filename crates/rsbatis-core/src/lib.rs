@@ -46,8 +46,8 @@ mod value;
 
 pub use column::Column;
 pub use dialect::Dialect;
-pub use id::{IdError, Snowflake};
 pub use expr::{ArithOp, BinOp, Expr, Frame, FrameBound, Window};
+pub use id::{IdError, Snowflake};
 pub use render::render_expr;
 pub use stmt::{
     ConflictSet, DeleteStmt, InsertStmt, Join, JoinKind, Order, SelectStmt, SortOrder, Sql,

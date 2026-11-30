@@ -4,14 +4,14 @@
 //! 选项与位置参数可以任意交错（`--url x migrate up --to 1` 与
 //! `migrate up --to 1 --url x` 等价），因为真实命令行里没人记得住顺序。
 
+use std::fmt;
+
 #[path = "Command.rs"]
 pub mod command;
 pub use command::Command;
 #[path = "UsageError.rs"]
 pub mod usage_error;
 pub use usage_error::UsageError;
-
-use std::fmt;
 
 pub const HELP: &str = "\
 rsbatis —— rsbatis 工程工具
@@ -82,36 +82,52 @@ pub fn parse(argv: &[String]) -> Result<Cli, UsageError> {
             _ => (a, None),
         };
 
-        let need_value = |i: &mut usize, inline: Option<String>, name: &str| -> Result<String, UsageError> {
-            if let Some(v) = inline {
-                return Ok(v);
-            }
-            match argv.get(*i) {
-                // 下一个 token 是另一个选项 → 明确报错，而不是把它当成值吞掉
-                Some(next) if next.starts_with('-') && next.len() > 1 => Err(err(format!(
-                    "`{name}` 需要一个值，但下一个参数是 `{next}`"
-                ))),
-                Some(next) => {
-                    *i += 1;
-                    Ok(next.clone())
+        let need_value =
+            |i: &mut usize, inline: Option<String>, name: &str| -> Result<String, UsageError> {
+                if let Some(v) = inline {
+                    return Ok(v);
                 }
-                None => Err(err(format!("`{name}` 需要一个值，但参数已经用完了"))),
-            }
-        };
+                match argv.get(*i) {
+                    // 下一个 token 是另一个选项 → 明确报错，而不是把它当成值吞掉
+                    Some(next) if next.starts_with('-') && next.len() > 1 => {
+                        Err(err(format!("`{name}` 需要一个值，但下一个参数是 `{next}`")))
+                    }
+                    Some(next) => {
+                        *i += 1;
+                        Ok(next.clone())
+                    }
+                    None => Err(err(format!("`{name}` 需要一个值，但参数已经用完了"))),
+                }
+            };
 
         match key {
-            "-h" | "--help" => return Ok(Cli { url, dir, into, no_lock, cmd: Command::Help }),
+            "-h" | "--help" => {
+                return Ok(Cli {
+                    url,
+                    dir,
+                    into,
+                    no_lock,
+                    cmd: Command::Help,
+                })
+            }
             "-V" | "--version" => {
-                return Ok(Cli { url, dir, into, no_lock, cmd: Command::Version })
+                return Ok(Cli {
+                    url,
+                    dir,
+                    into,
+                    no_lock,
+                    cmd: Command::Version,
+                })
             }
             "-u" | "--url" => url = Some(need_value(&mut i, inline, key)?),
             "-d" | "--dir" => dir = need_value(&mut i, inline, key)?,
             "--into" => into = need_value(&mut i, inline, key)?,
             "--to" => {
                 let v = need_value(&mut i, inline, key)?;
-                to = Some(v.parse().map_err(|_| {
-                    err(format!("`--to` 需要一个版本号（整数），实际是 `{v}`"))
-                })?);
+                to =
+                    Some(v.parse().map_err(|_| {
+                        err(format!("`--to` 需要一个版本号（整数），实际是 `{v}`"))
+                    })?);
             }
             "--dry-run" => dry_run = true,
             "--no-lock" => no_lock = true,
@@ -125,7 +141,11 @@ pub fn parse(argv: &[String]) -> Result<Cli, UsageError> {
     }
 
     let cmd = match positional.first().map(|s| s.as_str()) {
-        None => return Err(err("没有给出命令。可用：`migrate`、`new`。见 `rsbatis --help`")),
+        None => {
+            return Err(err(
+                "没有给出命令。可用：`migrate`、`new`。见 `rsbatis --help`",
+            ))
+        }
         Some("migrate") => match positional.get(1).map(|s| s.as_str()) {
             None => return Err(err("`migrate` 需要一个子命令：status / up / down / new")),
             Some("status") => Command::MigrateStatus,
@@ -156,10 +176,7 @@ pub fn parse(argv: &[String]) -> Result<Cli, UsageError> {
     };
 
     // `--to` / `--dry-run` 只对特定子命令有意义，给了就报错而不是静默忽略
-    let to_used = matches!(
-        cmd,
-        Command::MigrateUp { .. } | Command::MigrateDown { .. }
-    );
+    let to_used = matches!(cmd, Command::MigrateUp { .. } | Command::MigrateDown { .. });
     if to.is_some() && !to_used {
         return Err(err("`--to` 只能用于 `migrate up` / `migrate down`"));
     }
@@ -167,7 +184,13 @@ pub fn parse(argv: &[String]) -> Result<Cli, UsageError> {
         return Err(err("`--dry-run` 目前只用于 `migrate up`"));
     }
 
-    Ok(Cli { url, dir, into, no_lock, cmd })
+    Ok(Cli {
+        url,
+        dir,
+        into,
+        no_lock,
+        cmd,
+    })
 }
 
 #[cfg(test)]
@@ -197,7 +220,13 @@ mod tests {
     fn short_flags() {
         let c = p(&["-u", "sqlite://x", "migrate", "up"]).unwrap();
         assert_eq!(c.url.unwrap(), "sqlite://x");
-        assert!(matches!(c.cmd, Command::MigrateUp { to: None, dry_run: false }));
+        assert!(matches!(
+            c.cmd,
+            Command::MigrateUp {
+                to: None,
+                dry_run: false
+            }
+        ));
     }
 
     #[test]
@@ -257,7 +286,9 @@ mod tests {
         assert!(p(&["new"]).unwrap_err().0.contains("项目名"));
         assert_eq!(
             p(&["new", "todo"]).unwrap().cmd,
-            Command::New { name: "todo".into() }
+            Command::New {
+                name: "todo".into()
+            }
         );
     }
 

@@ -5,7 +5,7 @@
 
 #![allow(dead_code)] // 这些结构体只用来验证派生结果，字段本身不会被读取
 
-use rsbatis::{select, filter, Dialect, Entity};
+use rsbatis::{filter, select, Dialect, Entity};
 
 #[derive(Entity)]
 #[rsbatis(table = "users")]

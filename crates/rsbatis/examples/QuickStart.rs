@@ -4,7 +4,7 @@
 //! 或者 `select!(User)` 这种根本不成立的写法），读者会照着写进项目再撞编译错误。
 //! 把这个示例放进 `examples/`，CI 的 `cargo build --examples` 就会替文档把关。
 
-use rsbatis::{insert, select, filter, Dialect, Entity, FromRow, Session, SqliteDriver};
+use rsbatis::{filter, insert, select, Entity, FromRow, Session, SqliteDriver};
 
 #[derive(Entity, FromRow, Clone, Debug)]
 #[rsbatis(table = "users")]
@@ -22,10 +22,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     for (name, age) in [("张三", 20), ("李四", 17), ("王五", 30)] {
         db.execute(
-            &insert::<User>()
+            insert::<User>()
                 .set(User::name(), name)
-                .set(User::age(), age)
-                ,
+                .set(User::age(), age),
         )?;
     }
 

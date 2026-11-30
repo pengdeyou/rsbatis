@@ -1,4 +1,3 @@
-
 //! `INTERSECT` / `EXCEPT` 渲染，以及它们与 `UNION` 混用时的优先级告警。
 
 use rsbatis_core::{BinOp, Dialect, Expr, SelectStmt};
@@ -30,9 +29,7 @@ fn except_keyword() {
 #[test]
 fn chained_except_is_left_associative_no_warning() {
     // (A EXCEPT B) EXCEPT C 与引擎的左结合一致，不该告警
-    let stmt = seg("a", "x")
-        .except(&seg("b", "x"))
-        .except(&seg("c", "x"));
+    let stmt = seg("a", "x").except(&seg("b", "x")).except(&seg("c", "x"));
     let s = stmt.build(Dialect::Sqlite);
     assert_eq!(
         r#"SELECT "x" FROM "a" EXCEPT SELECT "x" FROM "b" EXCEPT SELECT "x" FROM "c""#,
@@ -59,7 +56,9 @@ fn union_then_intersect_warns_about_precedence() {
         .intersect(&seg("c", "x"));
     let s = stmt.build(Dialect::Sqlite);
     assert!(
-        s.warnings.iter().any(|w| w.contains("优先级**因引擎而异**")),
+        s.warnings
+            .iter()
+            .any(|w| w.contains("优先级**因引擎而异**")),
         "got: {:?}",
         s.warnings
     );

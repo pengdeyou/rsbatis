@@ -1,4 +1,3 @@
-
 //! 多对多预加载：`关联表 IN` → `子表 IN`。
 //!
 //! 重点验证三种"数据不干净"的情况都不 panic、不静默给错类型的结果。
@@ -77,7 +76,10 @@ fn links_are_bucketed_per_parent_in_input_order() {
     let got = db.many_to_many(&rel(), &ss, |s| s.id).unwrap();
 
     assert_eq!(3, got.len());
-    assert_eq!(vec![10, 11], got[0].iter().map(|c| c.id).collect::<Vec<_>>());
+    assert_eq!(
+        vec![10, 11],
+        got[0].iter().map(|c| c.id).collect::<Vec<_>>()
+    );
     assert_eq!(vec![11], got[1].iter().map(|c| c.id).collect::<Vec<_>>());
     assert!(got[2].is_empty(), "C 没选课，应该是空集合而不是缺一项");
 }
@@ -95,7 +97,9 @@ fn titles_are_correctly_joined() {
 #[test]
 fn empty_parent_set_makes_no_query() {
     let mut db = seeded();
-    let got = db.many_to_many(&rel(), &[] as &[Student], |s| s.id).unwrap();
+    let got = db
+        .many_to_many(&rel(), &[] as &[Student], |s| s.id)
+        .unwrap();
     assert!(got.is_empty());
 }
 
@@ -181,7 +185,10 @@ fn has_many_still_works_alongside() {
     let ss = students(&mut db);
     let hm = HasMany::<Enroll>::new(Enroll::student_id(), |e| e.student_id);
     let got = db.has_many(&hm, &ss, |s| s.id).unwrap();
-    assert_eq!(vec![2, 1, 0], got.iter().map(|v| v.len()).collect::<Vec<_>>());
+    assert_eq!(
+        vec![2, 1, 0],
+        got.iter().map(|v| v.len()).collect::<Vec<_>>()
+    );
 }
 
 #[test]

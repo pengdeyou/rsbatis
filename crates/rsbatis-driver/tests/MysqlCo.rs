@@ -57,14 +57,10 @@ fn co_scheme_uses_the_fork_socket_but_plain_does_not() {
         after_co.1 > before.1,
         "Co socket 建了但没走钩子读：{before:?} → {after_co:?}"
     );
-    assert!(
-        HOOK_READS.load(Ordering::Relaxed) > 0,
-        "钩子一次都没被调到"
-    );
+    assert!(HOOK_READS.load(Ordering::Relaxed) > 0, "钩子一次都没被调到");
 
-    let _ = rsbatis_driver::mysql_driver::MySqlDriver::connect(&format!(
-        "mysql://root:pw@{addr}/db"
-    ));
+    let _ =
+        rsbatis_driver::mysql_driver::MySqlDriver::connect(&format!("mysql://root:pw@{addr}/db"));
     let after_plain = mysql::co_stats();
     assert_eq!(
         after_plain.0, after_co.0,

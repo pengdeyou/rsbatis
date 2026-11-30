@@ -9,15 +9,15 @@
 //! 为什么事务状态机放 Session 而不是 Driver：驱动可能被换成连接池取出的短连接，
 //! "现在是否在事务中"是逻辑状态，不是物理连接属性。
 
-#[path = "Transaction.rs"]
-pub mod transaction;
-pub use transaction::Transaction;
-
 use rsbatis_core::{Dialect, ToSql};
 
 use rsbatis_driver::{Driver, DriverError, ErrorKind, Row};
 
 use crate::FromRow;
+
+#[path = "Transaction.rs"]
+pub mod transaction;
+pub use transaction::Transaction;
 
 /// 一次数据库会话。
 ///
@@ -168,8 +168,7 @@ impl<D: Driver> Session<D> {
         // 这条必须放在检测之前 —— MariaDB 没有 `RETURNING`，若显式插入后仍去读
         // `LAST_INSERT_ID()`，它根本不会变化（自增没被触发），会被"检测"误判成失败。
         if let Some(pk) = E::PRIMARY_KEY.first().copied() {
-            if let Some((_, rsbatis_core::Value::I64(v))) =
-                cols.iter().find(|(col, _)| *col == pk)
+            if let Some((_, rsbatis_core::Value::I64(v))) = cols.iter().find(|(col, _)| *col == pk)
             {
                 let v = *v;
                 self.add(model)?;
