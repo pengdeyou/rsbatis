@@ -4,6 +4,10 @@
 //! 转成业务想要的 Rust 类型。转换是**严格**的：`i64` 读进 `i32` 会检查范围，
 //! 类型不符直接报错，绝不静默截断。
 
+#[path = "FromValue.rs"]
+pub mod from_value;
+pub use from_value::FromValue;
+
 use std::sync::Arc;
 
 use rsbatis_core::Value;
@@ -73,11 +77,6 @@ impl Row {
             .ok_or_else(|| DriverError::column_not_found(name))?;
         self.get(idx)
     }
-}
-
-/// 从 [`Value`] 构造 Rust 值。
-pub trait FromValue: Sized {
-    fn from_value(v: &Value) -> Result<Self, DriverError>;
 }
 
 impl FromValue for Value {

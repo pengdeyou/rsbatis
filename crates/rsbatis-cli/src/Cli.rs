@@ -4,6 +4,13 @@
 //! 选项与位置参数可以任意交错（`--url x migrate up --to 1` 与
 //! `migrate up --to 1 --url x` 等价），因为真实命令行里没人记得住顺序。
 
+#[path = "Command.rs"]
+pub mod command;
+pub use command::Command;
+#[path = "UsageError.rs"]
+pub mod usage_error;
+pub use usage_error::UsageError;
+
 use std::fmt;
 
 pub const HELP: &str = "\
@@ -32,17 +39,6 @@ rsbatis —— rsbatis 工程工具
   1  用法错误（参数不对、缺 URL）
   2  执行失败（连接、SQL、迁移冲突）";
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum Command {
-    MigrateStatus,
-    MigrateUp { to: Option<i64>, dry_run: bool },
-    MigrateDown { to: Option<i64> },
-    MigrateNew { name: String },
-    New { name: String },
-    Help,
-    Version,
-}
-
 #[derive(Debug)]
 pub struct Cli {
     pub url: Option<String>,
@@ -50,16 +46,6 @@ pub struct Cli {
     pub into: String,
     pub no_lock: bool,
     pub cmd: Command,
-}
-
-/// 用法错误：只需要一句话说清哪里不对。
-#[derive(Debug)]
-pub struct UsageError(pub String);
-
-impl fmt::Display for UsageError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
-    }
 }
 
 fn err(msg: impl Into<String>) -> UsageError {

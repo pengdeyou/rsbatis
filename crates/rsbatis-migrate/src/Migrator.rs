@@ -1,22 +1,22 @@
 //! 迁移执行器。
 
+#[path = "Status.rs"]
+pub mod status;
+pub use status::Status;
+
 use std::collections::HashSet;
 
 use rsbatis_core::Dialect;
+
 use rsbatis_driver::Driver;
+
 use rsbatis_orm::Session;
 
 use crate::error::MigrateError;
-use crate::migration::Migration;
-use crate::store;
 
-/// 一支迁移的状态。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Status {
-    pub version: i64,
-    pub name: String,
-    pub applied: bool,
-}
+use crate::migration::Migration;
+
+use crate::store;
 
 pub struct Migrator<'a, D: Driver> {
     session: &'a mut Session<D>,

@@ -29,7 +29,7 @@
 #[path = "Cli.rs"]
 
 mod args;
-#[path = "Command.rs"]
+#[path = "Failure.rs"]
 mod commands;
 mod text;
 

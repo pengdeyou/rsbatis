@@ -19,51 +19,23 @@
 //! 渲染器按这张表决定"要不要补括号"，同时 `Expr::Paren` 保留用户手写的括号
 //! （E1 报告 F1：PoC 会丢弃用户括号，M1 必须修掉）。
 
+#[path = "BinOp.rs"]
+pub mod bin_op;
+pub use bin_op::BinOp;
+#[path = "ArithOp.rs"]
+pub mod arith_op;
+pub use arith_op::ArithOp;
+#[path = "Window.rs"]
+pub mod window;
+pub use window::Window;
+#[path = "Frame.rs"]
+pub mod frame;
+pub use frame::Frame;
+#[path = "FrameBound.rs"]
+pub mod frame_bound;
+pub use frame_bound::FrameBound;
+
 use crate::value::Value;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BinOp {
-    Eq,
-    Ne,
-    Gt,
-    Ge,
-    Lt,
-    Le,
-}
-
-impl BinOp {
-    pub fn as_sql(self) -> &'static str {
-        match self {
-            BinOp::Eq => "=",
-            BinOp::Ne => "<>",
-            BinOp::Gt => ">",
-            BinOp::Ge => ">=",
-            BinOp::Lt => "<",
-            BinOp::Le => "<=",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ArithOp {
-    Add,
-    Sub,
-    Mul,
-    Div,
-    Mod,
-}
-
-impl ArithOp {
-    pub fn as_sql(self) -> &'static str {
-        match self {
-            ArithOp::Add => "+",
-            ArithOp::Sub => "-",
-            ArithOp::Mul => "*",
-            ArithOp::Div => "/",
-            ArithOp::Mod => "%",
-        }
-    }
-}
 
 #[derive(Clone, Debug)]
 pub enum Expr {
@@ -146,76 +118,6 @@ pub enum Expr {
         func: Box<Expr>,
         window: Window,
     },
-}
-
-// ------------- 窗口规格 -------------
-
-/// `OVER (…)` 括号里的内容。
-///
-/// 三个子句都可选，全空时渲染成 `OVER ()` —— SQL 合法（整表一个窗口），
-/// 也是 `ROW_NUMBER() OVER ()` 这种"只要个行号"的常见写法。
-#[derive(Clone, Debug, Default)]
-pub struct Window {
-    pub partition_by: Vec<Expr>,
-    pub order_by: Vec<(Expr, crate::stmt::Order)>,
-    pub frame: Option<Frame>,
-}
-
-/// `ROWS BETWEEN … AND …`。
-///
-/// 只建模 `ROWS`（按物理行）不建模 `RANGE`：`RANGE` 依附于"值"排序，遇到重复值、
-/// 浮点、日期时边界语义随方言变化，先不做，避免给出看起来对、实际范围不对的窗口。
-#[derive(Clone, Debug, PartialEq)]
-pub struct Frame {
-    pub start: FrameBound,
-    pub end: FrameBound,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FrameBound {
-    UnboundedPreceding,
-    Preceding(u64),
-    CurrentRow,
-    Following(u64),
-    UnboundedFollowing,
-}
-
-impl Window {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn partition_by(mut self, e: Expr) -> Self {
-        self.partition_by.push(e);
-        self
-    }
-
-    pub fn order_by(mut self, e: Expr, o: crate::stmt::Order) -> Self {
-        self.order_by.push((e, o));
-        self
-    }
-
-    /// 累积窗口：`ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`，做累计和用。
-    pub fn rows_cumulative(self) -> Self {
-        self.rows_between(FrameBound::UnboundedPreceding, FrameBound::CurrentRow)
-    }
-
-    pub fn rows_between(mut self, start: FrameBound, end: FrameBound) -> Self {
-        self.frame = Some(Frame { start, end });
-        self
-    }
-}
-
-impl FrameBound {
-    pub fn as_sql(&self) -> String {
-        match self {
-            FrameBound::UnboundedPreceding => "UNBOUNDED PRECEDING".into(),
-            FrameBound::Preceding(n) => format!("{n} PRECEDING"),
-            FrameBound::CurrentRow => "CURRENT ROW".into(),
-            FrameBound::Following(n) => format!("{n} FOLLOWING"),
-            FrameBound::UnboundedFollowing => "UNBOUNDED FOLLOWING".into(),
-        }
-    }
 }
 
 impl Expr {

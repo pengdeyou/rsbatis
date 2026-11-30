@@ -363,8 +363,10 @@ pub mod session;
 ```
 
 `use rsbatis::orm::session::Session` 这类路径因此不用改。没有类型的纯函数模块用领域名
-PascalCase（`Row.rs`、`SqlSplit.rs`）。一个文件里若还留着次要类型，后续继续按同一
-规则拆到一类一文件。
+PascalCase（`Row.rs`、`SqlSplit.rs`）。
+
+一类一文件：每个 public 类型单独一个文件，同目录并列，父模块用 `#[path]` 挂载并
+`pub use` 回原路径，模块名保持 snake_case。
 
 ## Layout
 

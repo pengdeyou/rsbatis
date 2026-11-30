@@ -23,124 +23,27 @@
 //! MVP 只支持整数外键（`Column<i64>`）。字符串/UUID 外键会让整个描述符多一层泛型，
 //! 收益不明显——真正的复合主键场景需要另外一套 API，那是 v0.5 的事。
 
+#[path = "HasMany.rs"]
+pub mod has_many;
+pub use has_many::HasMany;
+#[path = "HasOne.rs"]
+pub mod has_one;
+pub use has_one::HasOne;
+#[path = "BelongsTo.rs"]
+pub mod belongs_to;
+pub use belongs_to::BelongsTo;
+
 use std::collections::HashMap;
+
 use std::marker::PhantomData;
 
 use rsbatis_core::{select, BinOp, Column, Entity, Expr, JoinKind, SelectStmt};
+
 use rsbatis_driver::{Driver, DriverError, ErrorKind, Row};
 
 use crate::from_row::FromRow;
+
 use crate::session::Session;
-
-/// 一对多：父持有一组子，子表里有一列指向父。
-pub struct HasMany<C> {
-    fk: Column<i64>,
-    key_of: fn(&C) -> i64,
-    _c: PhantomData<C>,
-}
-
-impl<C> HasMany<C> {
-    /// `fk` 是**子表**里指向父的那一列；`key_of` 从子实例取出该列的值，用于分组。
-    pub fn new(fk: Column<i64>, key_of: fn(&C) -> i64) -> Self {
-        Self {
-            fk,
-            key_of,
-            _c: PhantomData,
-        }
-    }
-
-    pub fn fk(&self) -> Column<i64> {
-        self.fk
-    }
-
-    /// `EXISTS (SELECT 1 FROM 子表 WHERE 子表.fk = parent_col)` —— 直接当筛选条件用。
-    ///
-    /// ```ignore
-    /// // 有文章的用户
-    /// let stmt = select::<User>().filter(Post::user().exists_filter(User::id()));
-    /// ```
-    ///
-    /// `parent_col` 必须是**外层**查询里那张父表的列。外层用了别名时记得
-    /// `.of_table("u")` —— 否则渲染出 `users.id` 而 `FROM` 是 `u`，SQLite 直接报
-    /// "no such column"，MySQL 会把它当成……不，MySQL 也报错，但报的是
-    /// "Unknown column 'users.id' in 'where clause'"，找起来一样费劲。
-    pub fn exists_filter(&self, parent_col: Column<i64>) -> Expr {
-        Expr::exists(&self.exists_sub(parent_col))
-    }
-
-    /// `NOT EXISTS (…)`：没有任何子行的父。
-    pub fn not_exists_filter(&self, parent_col: Column<i64>) -> Expr {
-        Expr::not(self.exists_filter(parent_col))
-    }
-
-    /// 子查询本体。公开出来是为了让调用方能叠加条件（比如"有已发布的文章"）。
-    pub fn exists_sub(&self, parent_col: Column<i64>) -> SelectStmt {
-        // 用 `fk.base_table()` 而不是某个 `C::TABLE`：`HasMany<C>` 不要求 `C: Entity`，
-        // 而描述符已经把子表名带在 fk 上了，两者必须一致（`ManyToMany` 那边专门校验过）。
-        SelectStmt::new(self.fk.base_table())
-            .column_expr(Expr::lit(1_i64).as_("__exists"))
-            .and_filter(Expr::cmp(BinOp::Eq, self.fk.expr(), parent_col.expr()))
-    }
-}
-
-/// 多对一：子持有唯一父，子表里有一列指向父。
-/// 一对一的描述符。
-///
-/// 与 `HasMany` 的区别只在返回类型：父侧拿 `Option<C>` 而不是 `Vec<C>`。查询次数据
-/// 相同——都是**一条 `IN` 查询**把整批父的子行取回来。SQL 里没法对每个父分别
-/// `LIMIT 1`，所以"取第一条"发生在内存里。
-///
-/// 这条约束必须由使用者保证：**数据本身是唯一的一对一**。如果表里同一个外键值
-/// 出现多行，这里返回哪一行取决于数据库的返回顺序，是静默的不确定结果——需要
-/// "多条里挑特定一条"的场景请显式用 `select!` 加条件查询，别用这个描述符。
-#[derive(Clone, Copy)]
-pub struct HasOne<C> {
-    fk: Column<i64>,
-    key_of: fn(&C) -> i64,
-}
-
-impl<C> HasOne<C> {
-    pub fn new(fk: Column<i64>, key_of: fn(&C) -> i64) -> Self {
-        Self { fk, key_of }
-    }
-
-    pub fn fk(&self) -> Column<i64> {
-        self.fk
-    }
-}
-
-pub struct BelongsTo<P> {
-    fk: Column<i64>,
-    /// 父表上被引用的列（通常是主键）。
-    ///
-    /// 必须有它：预加载时查的是**父表**，过滤条件得用父表的列。
-    /// 只拿子表外键去查父表，渲染出来是 `SELECT * FROM parent WHERE child_fk IN (...)`，
-    /// 列名在父表里根本不存在——轻则报错，重则撞上同名列表静默查错。
-    parent_col: Column<i64>,
-    key_of: fn(&P) -> i64,
-    _p: PhantomData<P>,
-}
-
-impl<P> BelongsTo<P> {
-    pub fn new(fk: Column<i64>, parent_col: Column<i64>, key_of: fn(&P) -> i64) -> Self {
-        Self {
-            fk,
-            parent_col,
-            key_of,
-            _p: PhantomData,
-        }
-    }
-
-    /// 子表里指向父的列。
-    pub fn fk(&self) -> Column<i64> {
-        self.fk
-    }
-
-    /// 父表里被引用的列。
-    pub fn parent_col(&self) -> Column<i64> {
-        self.parent_col
-    }
-}
 
 /// 多对多：父与子靠一张**关联表**连着，两边表里都没有对方的列。
 ///
