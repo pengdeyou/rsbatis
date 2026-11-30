@@ -353,6 +353,19 @@ MySQL. If you are already on `i64` keys, snowflake is the shape that costs nothi
 | `rsbatis-migrate` | versioned SQL migrations: `up` / `down` / `status` |
 | `rsboot` | reserved name for the planned CLI (no API yet) |
 
+## Source file naming
+
+文件名 = 该文件的主类型名（PascalCase），模块名保持 snake_case，用 `#[path]` 挂载：
+
+```rust
+#[path = "Session.rs"]
+pub mod session;
+```
+
+`use rsbatis::orm::session::Session` 这类路径因此不用改。没有类型的纯函数模块用领域名
+PascalCase（`Row.rs`、`SqlSplit.rs`）。一个文件里若还留着次要类型，后续继续按同一
+规则拆到一类一文件。
+
 ## Layout
 
 ```
