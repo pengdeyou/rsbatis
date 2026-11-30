@@ -13,9 +13,12 @@
 
 #![forbid(unsafe_code)]
 
+#[path = "MigrateError.rs"]
+
 mod error;
 mod migration;
 mod migrator;
+#[path = "Applied.rs"]
 mod store;
 
 pub use error::MigrateError;

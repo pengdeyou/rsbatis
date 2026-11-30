@@ -20,15 +20,21 @@
 
 #![forbid(unsafe_code)]
 
+#[path = "DriverError.rs"]
+
 pub mod error;
 pub mod row;
+#[path = "SqlSplit.rs"]
 pub mod sql_split;
+#[path = "ValueConv.rs"]
 pub mod value_conv;
 
 #[cfg(feature = "sqlite")]
+#[path = "SqliteDriver.rs"]
 pub mod sqlite;
 
 #[cfg(feature = "mysql")]
+#[path = "MySqlDriver.rs"]
 pub mod mysql_driver;
 
 pub use error::{DriverError, ErrorKind};

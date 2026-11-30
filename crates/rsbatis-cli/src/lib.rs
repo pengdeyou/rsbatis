@@ -26,7 +26,10 @@
 //!   `GET_LOCK` 串行化。
 #![forbid(unsafe_code)]
 
+#[path = "Cli.rs"]
+
 mod args;
+#[path = "Command.rs"]
 mod commands;
 mod text;
 

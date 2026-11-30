@@ -18,9 +18,12 @@
 
 #![forbid(unsafe_code)]
 
+#[path = "FromRow.rs"]
+
 pub mod from_row;
 pub mod page;
 pub mod pool;
+#[path = "ManyToMany.rs"]
 mod relation;
 mod session;
 

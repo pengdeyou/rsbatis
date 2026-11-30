@@ -37,8 +37,10 @@
 mod column;
 mod dialect;
 mod expr;
+#[path = "Snowflake.rs"]
 mod id;
 mod render;
+#[path = "SelectStmt.rs"]
 mod stmt;
 mod value;
 
