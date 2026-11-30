@@ -1,0 +1,15 @@
+[package]
+name = "rsboot-demo-model"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "rsboot-demo 的 #[derive(Model)]：把实体字段表从手写宏收敛到派生宏"
+license = "MIT OR Apache-2.0"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = { version = "2", features = ["full"] }
+quote = "1"
+proc-macro2 = "1"

@@ -1,0 +1,52 @@
+[package]
+name = "rsboot-demo"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "23 表权限中台示例：rsboot + rsbatis，分层结构与 pbatis-examples/sample-project/fastapi-demo 一一对应"
+license = "MIT OR Apache-2.0"
+
+# 独立 workspace：rsbatis 根仓的 members 不包含 examples，这里显式脱离，避免 cargo 报
+# "package is not included in workspace"。
+[workspace]
+members = [".", "model-derive"]
+
+[lib]
+name = "rsboot_demo"
+path = "src/lib.rs"
+
+[dependencies]
+# 两个框架都是 0.1.0-alpha，未发布到 crates.io；这里直接指向本地仓库。
+# 换成已发布版本时改成：
+#   rsboot  = "0.1.0-alpha.1"
+#   rsbatis = { version = "0.1.0-alpha.29", features = ["sqlite", "chrono"] }
+rsboot = { path = "../../../rsboot" }
+rsbatis = { path = "../../crates/rsbatis", features = ["sqlite", "chrono"] }
+# 本工程的 #[derive(Model)]：把实体的字段表从手写宏收敛到派生宏。
+rsboot-demo-model = { path = "model-derive" }
+
+serde = { version = "1", features = ["derive"] }
+# preserve_order：响应体字段顺序与 fastapi-demo 一致（code / msg / data），方便逐字节对比
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_urlencoded = "0.7"
+chrono = { version = "0.4", features = ["serde"] }
+dotenvy = "0.15"
+pbkdf2 = "0.12"
+sha2 = "0.10"
+rand = "0.8"
+
+[[bin]]
+name = "rsboot-demo"
+path = "src/main.rs"
+
+[[bin]]
+name = "seed"
+path = "src/bin/seed.rs"
+
+# 开发构建也把依赖编成 -O2：PBKDF2 在纯 debug 下登录要 7 秒，优化依赖后回到几十毫秒。
+[profile.dev.package."*"]
+opt-level = 2
+
+# 本 crate 自身也开 -O2：pbkdf2 的泛型实例化发生在调用方，纯 debug 下登录要 3 秒。
+[profile.dev.package.rsboot-demo]
+opt-level = 2
