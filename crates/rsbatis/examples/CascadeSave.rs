@@ -1,7 +1,7 @@
 
 //! 级联写入：父与子的 id 自动接上。
 //!
-//! 运行：`cargo run -p rsbatis --features sqlite --example cascade_save`
+//! 运行：`cargo run -p rsbatis --features sqlite --example CascadeSave`
 
 use rsbatis::{Entity, FromRow, SelectStmt, Session, SortOrder, SqliteDriver};
 

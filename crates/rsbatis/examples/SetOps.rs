@@ -1,7 +1,7 @@
 
 //! `INTERSECT` 与 `EXCEPT`，以及跨引擎优先级陷阱的现场演示。
 //!
-//! 运行：`cargo run -p rsbatis --features sqlite --example set_ops`
+//! 运行：`cargo run -p rsbatis --features sqlite --example SetOps`
 
 use rsbatis::{BinOp, Entity, Expr, FromRow, SelectStmt, Session, SortOrder, SqliteDriver};
 

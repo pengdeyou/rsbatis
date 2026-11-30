@@ -4,7 +4,7 @@
 # 诊断输出，换一个 rustc 就可能多一个 help 行或换一种措辞，CI 会在毫无代码改动时变红。
 # 锁定之后，"编译错误长什么样"成为一个可回归的事实，而不是随工具链漂移。
 #
-# 升级流程：改这里的版本号 → `TRYBUILD=overwrite cargo test -p rsbatis --features sqlite --test ui_diagnostics`
+# 升级流程：改这里的版本号 → `TRYBUILD=overwrite cargo test -p rsbatis --features sqlite --test UiDiagnostics`
 # → 逐条审 diff，确认变化是"rustc 措辞变了"而不是"我们的宏退化了"。
 [toolchain]
 channel = "1.100.0"

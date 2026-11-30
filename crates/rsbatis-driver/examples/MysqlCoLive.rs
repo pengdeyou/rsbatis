@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! MYSQL_CO_URL='mysql+co://root:root@127.0.0.1:3306/rsbatis_co_test' \
-//!   cargo run -p rsbatis-driver --example mysql_co_live --features mysql
+//!   cargo run -p rsbatis-driver --example MysqlCoLive --features mysql
 //! ```
 //!
 //! 结束时会打印"协程 socket 走了多少次读写"。计数 > 0 就证明这条链路

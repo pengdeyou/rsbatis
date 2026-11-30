@@ -368,6 +368,10 @@ PascalCase（`Row.rs`、`SqlSplit.rs`）。
 一类一文件：每个 public 类型单独一个文件，同目录并列，父模块用 `#[path]` 挂载并
 `pub use` 回原路径，模块名保持 snake_case。
 
+集成测试、示例与 trybuild 用例同样按这条规则（`tests/JoinE2e.rs`、
+`examples/QuickStart.rs`、`tests/ui/TypeMismatch.rs`），所以 `cargo test --test
+JoinE2e`、`cargo run --example QuickStart` 是现在的写法。
+
 ## Layout
 
 ```
@@ -377,7 +381,7 @@ crates/
   rsbatis-driver/    src/{sqlite,mysql_driver,sql_split,row}.rs        tests/{sqlite_crud,mysql_crud,batch_strict}.rs
   rsbatis-orm/       src/{session,from_row,pool,relation}.rs
   rsbatis-migrate/   src/{migration,migrator,store}.rs
-  rsbatis/           src/lib.rs  examples/{quick_start,queries,join_and_alias,relations,migrations}.rs
+  rsbatis/           src/lib.rs  examples/{QuickStart,Queries,JoinAndAlias,Relations,Migrations}.rs
   rsboot/            reserved
 scripts/             bump-version.sh, publish.sh, dev-mysql.sh
 .github/workflows/   ci.yml (fmt + clippy -D warnings + tests on SQLite & MySQL 8)
@@ -396,7 +400,7 @@ RSBATIS_MYSQL_URL='mysql://rsbatis:rsbatis@127.0.0.1:3306/rsbatis_test' \
     -- --test-threads=1
 
 # 编译期诊断基线（改了宏之后必须看这一条）
-TRYBUILD=overwrite cargo test -p rsbatis --features sqlite --test ui_diagnostics
+TRYBUILD=overwrite cargo test -p rsbatis --features sqlite --test UiDiagnostics
 ```
 
 `--test-threads=1` is not caution for its own sake: several cases `DROP`/`CREATE` tables with the
@@ -431,8 +435,8 @@ instead of trusting the exit code.
 ## Performance notes
 
 `--release`, 4-core Linux VM, 8-column rows, 200k iterations. Reproduce with
-`cargo run --release --example row_bench -p rsbatis-driver` and
-`cargo run --release --features sqlite --example row_decode_bench`.
+`cargo run --release --example RowBench -p rsbatis-driver` and
+`cargo run --release --features sqlite --example RowDecodeBench`.
 
 | step | cost |
 | --- | --- |

@@ -1,6 +1,6 @@
 //! `UNION` / `UNION ALL` 示例：合并两个来源后统一统计。
 //!
-//! 跑：`cargo run -p rsbatis --features sqlite --example union`
+//! 跑：`cargo run -p rsbatis --features sqlite --example Union`
 
 use rsbatis::{BinOp, Entity, Expr, FromRow, SelectStmt, Session, SortOrder, SqliteDriver};
 

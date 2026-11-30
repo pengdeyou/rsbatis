@@ -1,6 +1,6 @@
 //! 窗口函数示例：每组 Top-N、累积和、排名。
 //!
-//! 跑：`cargo run -p rsbatis --features sqlite --example window`
+//! 跑：`cargo run -p rsbatis --features sqlite --example Window`
 //!
 //! Top-N 必须走派生表再在外层过滤 —— 窗口函数不能出现在 `WHERE` 里。
 

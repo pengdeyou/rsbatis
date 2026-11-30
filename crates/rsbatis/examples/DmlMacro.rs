@@ -1,6 +1,6 @@
 //! 写入宏 `update!` / `delete!` 的最小可运行示例（SQLite 内存库）。
 //!
-//! 跑：`cargo run -p rsbatis --features sqlite --example dml_macro`
+//! 跑：`cargo run -p rsbatis --features sqlite --example Dml_macro`
 
 use rsbatis::{delete, update, Entity, FromRow, SelectStmt, Session, SqliteDriver};
 

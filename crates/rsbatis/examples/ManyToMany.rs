@@ -1,7 +1,7 @@
 
 //! 多对多预加载：学生 ↔ 课程，靠 `enroll` 关联表连着。
 //!
-//! 运行：`cargo run -p rsbatis --features sqlite --example many_to_many`
+//! 运行：`cargo run -p rsbatis --features sqlite --example ManyToMany`
 
 use rsbatis::{Entity, FromRow, ManyToMany, SelectStmt, Session, SqliteDriver, SortOrder};
 

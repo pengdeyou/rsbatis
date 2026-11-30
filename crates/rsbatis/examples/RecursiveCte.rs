@@ -1,6 +1,6 @@
 //! 递归 CTE 示例：组织树展开 + 数字序列。
 //!
-//! 跑：`cargo run -p rsbatis --features sqlite --example recursive_cte`
+//! 跑：`cargo run -p rsbatis --features sqlite --example RecursiveCte`
 
 use rsbatis::{
     ArithOp, BinOp, Entity, Expr, FromRow, JoinKind, SelectStmt, Session, SortOrder, SqliteDriver,

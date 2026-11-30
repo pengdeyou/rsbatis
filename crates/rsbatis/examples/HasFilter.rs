@@ -4,7 +4,7 @@
 //! SQLAlchemy 是 `User.has(Post)`；这里是 `rel.exists_filter(User::id())`，
 //! 产出一个 `Expr` 塞进 `filter`。
 //!
-//! 运行：`cargo run -p rsbatis --features sqlite --example has_filter`
+//! 运行：`cargo run -p rsbatis --features sqlite --example HasFilter`
 
 use rsbatis::{BinOp, Entity, Expr, FromRow, HasMany, SelectStmt, Session, SortOrder, SqliteDriver};
 

@@ -1,5 +1,5 @@
 error[E0277]: the trait bound `&str: IntoValue<i32>` is not satisfied
-  --> tests/ui/type_mismatch.rs:12:33
+  --> tests/ui/TypeMismatch.rs:12:33
    |
 12 |     let _ = filter!(User.age >= "18");
    |             --------------------^^^^-
