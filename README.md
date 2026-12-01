@@ -372,6 +372,10 @@ PascalCase（`Row.rs`、`SqlSplit.rs`）。
 `examples/QuickStart.rs`、`tests/ui/TypeMismatch.rs`），所以 `cargo test --test
 JoinE2e`、`cargo run --example QuickStart` 是现在的写法。
 
+这条约定由 `scripts/check_file_names.py` 强制（CI 里跑）：文件名 PascalCase、文件内
+必须有同名顶层类型、`#[path]` 挂载的模块标识符必须 snake_case。`examples/` 下的
+子目录是完整示例工程（`rsboot-demo`），不套这条约定。
+
 ## Layout
 
 ```
