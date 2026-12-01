@@ -38,6 +38,13 @@ jobs:
       - name: cargo clippy (default features)
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      # 文档也是交付物：改名之后断了 intra-doc link 只会在 `cargo doc` 时才炸。
+      # vendor/mysql 是上游 fork，`[lib] doc = false`（它引的是本仓没装的依赖）。
+      - name: cargo doc
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps --workspace
+
   test:
     name: test (sqlite + mysql)
     runs-on: ubuntu-latest

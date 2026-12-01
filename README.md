@@ -66,7 +66,7 @@ needs it — you want the SQL *text* (printing, logging, a migration file, an as
 `db.explain(&stmt)` renders using the connection's dialect without consuming the statement, so the
 same statement can be explained and then executed.
 
-Every snippet below is a line of [`examples/queries.rs`](crates/rsbatis/examples/queries.rs), which
+Every snippet below is a line of [`examples/Queries.rs`](crates/rsbatis/examples/Queries.rs), which
 runs in CI. If the README and the example disagree, the example is what actually compiles.
 
 ### Fetch one by primary key

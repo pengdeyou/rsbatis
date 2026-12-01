@@ -92,6 +92,9 @@ time = ["mysql_common/time"]
 # fork 不跑自己的单元测试：依赖上游仓库里未随包发布的夹具，且测的是上游逻辑
 test = false
 doctest = false
+# 也不出 rustdoc：文档里引的是上游可选依赖（rustls 等）的路径，
+# 本仓不装那些依赖，`-D warnings` 会把整棵树卡在 broken intra-doc link 上
+doc = false
 name = "mysql"
 path = "src/lib.rs"
 
