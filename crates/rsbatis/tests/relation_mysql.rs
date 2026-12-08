@@ -67,7 +67,9 @@ fn mysql_joined_load() {
         eprintln!("跳过：未设置 RSBATIS_MYSQL_URL");
         return;
     };
-    let stmt = select! { RU join RP as p on p.user_id == RU.id order_by RU.id asc };
+    // 同一父下的子行顺序不能只靠 `order_by RU.id`：MySQL 不保证同键内的输出次序，
+    // 这里把子表主键也加上，断言才有确定的结果。
+    let stmt = select! { RU join RP as p on p.user_id == RU.id order_by RU.id asc, p.id asc };
     let pairs: Vec<(RU, Vec<RP>)> = db
         .joined_has_many(stmt, RU::TABLE, "p", |u: &RU| u.id)
         .expect("joined");

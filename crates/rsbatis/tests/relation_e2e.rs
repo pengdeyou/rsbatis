@@ -181,7 +181,7 @@ fn joined_load_groups_and_dedups_parent() {
 fn joined_load_keeps_parent_order() {
     let mut db = setup();
     let stmt = rsbatis::select! {
-        U join Pst as p on p.user_id == U.id order_by U.id asc
+        U join Pst as p on p.user_id == U.id order_by U.id asc, p.id asc
     };
     let pairs: Vec<(U, Vec<Pst>)> = db
         .joined_has_many(stmt, U::TABLE, "p", |u: &U| u.id)
