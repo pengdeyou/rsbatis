@@ -26,11 +26,8 @@
 //!   `GET_LOCK` 串行化。
 #![forbid(unsafe_code)]
 
-#[path = "Cli.rs"]
 mod args;
-#[path = "Failure.rs"]
 mod commands;
-#[path = "Text.rs"]
 mod text;
 
 pub use args::{Cli, Command, UsageError, HELP};

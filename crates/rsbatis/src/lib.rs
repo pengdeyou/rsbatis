@@ -69,7 +69,6 @@ pub use rsbatis_migrate::{from_dir, MigrateError, Migration, Migrator, Status, M
 
 // 统一入口：按 URL 打开数据库（SQLAlchemy 的 `create_engine`）
 #[cfg(any(feature = "sqlite", feature = "mysql"))]
-#[path = "Engine.rs"]
 mod engine;
 #[cfg(any(feature = "sqlite", feature = "mysql"))]
 pub use engine::{create_engine, dialect_of, Engine};

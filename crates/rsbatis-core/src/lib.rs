@@ -34,19 +34,12 @@
 
 #![forbid(unsafe_code)]
 
-#[path = "Column.rs"]
 mod column;
-#[path = "Dialect.rs"]
 mod dialect;
-#[path = "Expr.rs"]
 mod expr;
-#[path = "Snowflake.rs"]
 mod id;
-#[path = "Render.rs"]
 mod render;
-#[path = "SelectStmt.rs"]
 mod stmt;
-#[path = "Value.rs"]
 mod value;
 
 pub use column::Column;

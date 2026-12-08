@@ -355,47 +355,54 @@ MySQL. If you are already on `i64` keys, snowflake is the shape that costs nothi
 
 ## Source file naming
 
-文件名 = 该文件的主类型名（PascalCase），模块名保持 snake_case，用 `#[path]` 挂载：
+文件名 = 它的**模块名**，一律 snake_case：
 
 ```rust
-#[path = "Session.rs"]
-pub mod session;
+pub mod session;   // crates/rsbatis-orm/src/session.rs
 ```
 
-`use rsbatis::orm::session::Session` 这类路径因此不用改。没有类型的纯函数模块用领域名
-PascalCase（`Row.rs`、`SqlSplit.rs`）。
+Rust 默认就是"文件即模块"（`mod x;` 找 `x.rs` 或 `x/mod.rs`），所以既不用
+`#[path]`，也不会踩 rustc 的 `non_snake_case` 警告——官方命名约定里模块与文件
+都是 snake_case，PascalCase 只留给类型名。`use rsbatis::orm::session::Session`
+这类路径完全不变。
 
-一类一文件：每个 public 类型单独一个文件，同目录并列，父模块用 `#[path]` 挂载并
-`pub use` 回原路径，模块名保持 snake_case。
+去掉 `#[path]` 还有一个实际收益：文件名必须与模块名逐字符相等，在区分大小写的
+文件系统（Linux、CI 容器）上与 macOS 编译结果一致，不会出现"本地能编、推上去
+E0583"。
 
-集成测试、示例与 trybuild 用例同样按这条规则（`tests/JoinE2e.rs`、
-`examples/QuickStart.rs`、`tests/ui/TypeMismatch.rs`），所以 `cargo test --test
-JoinE2e`、`cargo run --example QuickStart` 是现在的写法。
+一类一文件：每个 public 类型单独一个文件，同目录并列，父模块 `pub use` 回原路径。
+子模块多到撞名时才建同名子目录。
 
-这条约定由 `scripts/check_file_names.py` 强制（CI 里跑）：文件名 PascalCase、文件内
-必须有同名顶层类型、一个文件只允许一个 `pub` 类型（一类一文件）、`#[path]` 挂载的
-模块标识符必须 snake_case。`examples/` 下的子目录是完整示例工程（`rsboot-demo`），
-不套这条约定。
+集成测试与示例同样 snake_case（`tests/join_e2e.rs`、`crates/rsbatis/tests/ui/`），
+所以写 `cargo test --test join_e2e`。`examples/` 下的子目录是完整示例工程
+（`rsboot-demo`），不套这条约定。
+
+这条约定由 `scripts/check_file_names.py` 强制（CI 里跑）：文件名必须 snake_case、
+文件名与模块名一致、文件内必须有同名顶层类型、一个文件只允许一个 `pub` 类型
+（一类一文件）、禁止 `#[path]`。
 
 ## Layout
 
 ```
 crates/
-  rsbatis-core/      src/{Dialect,Expr,Column,Value,Snowflake,SelectStmt,Render}.rs
-                     + 一类一文件拆出的 {Order,Join,JoinKind,Cte,ConflictSet,Sql,
-                     InsertStmt,UpdateStmt,DeleteStmt,BinOp,ArithOp,Window,Frame,
-                     FrameBound,IdError,IntoValue,UnionKind}.rs
-                     tests/{Golden,Dml,Join,Alias,GroupBy,SetOps,ValueModel,Window}.rs
+  rsbatis-core/      src/{dialect,expr,column,value,id,render,sql,stmt}.rs
+                     + {insert_stmt,update_stmt,delete_stmt,order,join,join_kind,cte,
+                     conflict_set,bin_op,arith_op,window,frame,frame_bound,
+                     union_kind,id_error,into_value}.rs
+                     tests/{golden,dml,join,alias,group_by,set_ops,value_model,window,
+                     cte,union,subquery,derived_table,recursive_cte,count,upsert}.rs
   rsbatis-macros/    src/lib.rs                                       (rewriter + derives + ui baseline)
-  rsbatis-driver/    src/{MySqlDriver,SqliteDriver,Row,SqlSplit,ValueConv,DriverError}.rs
-                     + {ErrorKind,FromValue}.rs   tests/{SqliteCrud,MysqlCrud,BatchStrict}.rs
-  rsbatis-orm/       src/{Session,FromRow,Pool,ManyToMany,Page}.rs
-                     + {Transaction,PooledConn,PageRequest,HasMany,HasOne,BelongsTo}.rs
-  rsbatis-migrate/   src/{Migration,Migrator,Applied,MigrateError}.rs  + Status.rs
-  rsbatis/           src/lib.rs  examples/{QuickStart,Queries,JoinAndAlias,Relations,Migrations}.rs
+  rsbatis-driver/    src/{sqlite,mysql_driver,row,sql_split,value_conv,error,error_kind,
+                     from_value}.rs   tests/{sqlite_crud,mysql_crud,batch_strict}.rs
+  rsbatis-orm/       src/{session,from_row,pool,relation,page}.rs
+                     + {transaction,pooled_conn,page_request,has_many,has_one,belongs_to}.rs
+  rsbatis-migrate/   src/{migration,migrator,store,error,status}.rs
+  rsbatis/           src/{lib,engine}.rs  tests/*.rs（*_e2e 走 SQLite，*_mysql 走 MySQL 8）
   rsboot/            reserved
-scripts/             bump-version.sh, publish.sh, dev-mysql.sh
+examples/rsboot-demo/ 完整示例工程（controller/common/model 各自成模块）
+scripts/             bump-version.sh, publish.sh, dev-mysql.sh, check_file_names.py
 .github/workflows/   ci.yml (fmt + clippy -D warnings + tests on SQLite & MySQL 8)
+```
 
 ## Build and test
 

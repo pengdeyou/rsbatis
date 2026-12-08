@@ -19,11 +19,11 @@ use rsboot_demo::modules::menu::Menu;
 use rsboot_demo::modules::module::Module;
 use rsboot_demo::modules::permission::Permission;
 use rsboot_demo::modules::role::Role;
-use rsboot_demo::modules::roleMenu::RoleMenu;
+use rsboot_demo::modules::role_menu::RoleMenu;
 use rsboot_demo::modules::user::User;
-use rsboot_demo::modules::userDept::UserDept;
-use rsboot_demo::modules::userGroup::UserGroup;
-use rsboot_demo::modules::userRole::UserRole;
+use rsboot_demo::modules::user_dept::UserDept;
+use rsboot_demo::modules::user_group::UserGroup;
+use rsboot_demo::modules::user_role::UserRole;
 use std::error::Error;
 
 const INIT_SQL: &str = include_str!("../../migrations/20261130001_init.sql");
