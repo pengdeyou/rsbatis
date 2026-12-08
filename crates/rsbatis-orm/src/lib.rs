@@ -20,10 +20,13 @@
 
 #[path = "FromRow.rs"]
 pub mod from_row;
+#[path = "Page.rs"]
 pub mod page;
+#[path = "Pool.rs"]
 pub mod pool;
 #[path = "ManyToMany.rs"]
 mod relation;
+#[path = "Session.rs"]
 mod session;
 
 pub use from_row::FromRow;

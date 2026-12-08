@@ -30,6 +30,7 @@
 mod args;
 #[path = "Failure.rs"]
 mod commands;
+#[path = "Text.rs"]
 mod text;
 
 pub use args::{Cli, Command, UsageError, HELP};

@@ -22,6 +22,7 @@
 
 #[path = "DriverError.rs"]
 pub mod error;
+#[path = "Row.rs"]
 pub mod row;
 #[path = "SqlSplit.rs"]
 pub mod sql_split;
