@@ -352,7 +352,9 @@ fn behavior_b09_auto_timestamp() {
     );
 
     // 显式设置的值不被覆盖
-    let explicit = chrono::NaiveDateTime::from_timestamp_opt(1_600_000_000, 0).expect("构造时间");
+    let explicit = chrono::DateTime::from_timestamp(1_600_000_000, 0)
+        .expect("构造时间")
+        .naive_utc();
     db.insert(&BStamped {
         id: None,
         name: "乙".into(),
