@@ -35,6 +35,7 @@
 #![forbid(unsafe_code)]
 
 mod column;
+pub mod crypto;
 mod dialect;
 mod expr;
 mod id;
@@ -46,6 +47,7 @@ mod value;
 #[cfg(feature = "chrono")]
 pub use chrono;
 pub use column::Column;
+pub use crypto::{blind_index, decrypt, encrypt, hmac_sha256, sha256, EncryptedText};
 pub use dialect::Dialect;
 pub use expr::{ArithOp, BinOp, Expr, Frame, FrameBound, Window};
 pub use id::{IdError, Snowflake};

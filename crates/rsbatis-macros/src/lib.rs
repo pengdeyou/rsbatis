@@ -855,6 +855,7 @@ fn map_field_type(ty: &Type) -> syn::Result<(TokenStream2, bool)> {
     let name = type_name(ty);
     match name.as_str() {
         "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "f32" | "f64" | "bool"
+        | "EncryptedText"
         | "String" => Ok((quote!(#ty), false)),
         "Vec<u8>" => Ok((quote!(::std::vec::Vec<u8>), false)),
         // chrono 的日期时间：允许写 `NaiveDateTime` 或 `chrono::NaiveDateTime`

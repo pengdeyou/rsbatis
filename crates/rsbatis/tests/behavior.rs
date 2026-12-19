@@ -537,6 +537,103 @@ fn behavior_b21_write_invalidates_table_cache() {
     assert_eq!(after.len(), 1, "写入后缓存应失效，重新查库才能看到新数据");
 }
 
+// ---------- B30 字段加密 ----------
+
+#[test]
+fn behavior_b30_encrypted_field() {
+    use rsbatis_core::crypto::{blind_index, decrypt, encrypt, hmac_sha256, sha256, to_hex};
+
+    // SHA-256 与 HMAC-SHA256 的标准向量（不自实现就无从证明实现正确）
+    assert_eq!(
+        to_hex(&sha256(b"abc")),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    assert_eq!(
+        to_hex(&hmac_sha256(
+            b"key",
+            b"The quick brown fox jumps over the lazy dog"
+        )),
+        "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"
+    );
+
+    let key = b"k3y-for-behavior-b30";
+    // 写入时加密、读取时解密
+    let cipher = encrypt(key, b"13800000000");
+    assert_ne!(cipher, "13800000000", "落库的应是密文");
+    assert_eq!(decrypt(key, &cipher).unwrap(), b"13800000000");
+
+    // 盲索引：确定性（相同明文恒得相同摘要）
+    let idx1 = blind_index(key, b"13800000000");
+    let idx2 = blind_index(key, b"13800000000");
+    assert_eq!(idx1, idx2, "盲索引必须确定性");
+    assert_ne!(
+        idx1,
+        blind_index(b"other-key", b"13800000000"),
+        "盲索引必须带密钥"
+    );
+    assert_ne!(
+        idx1,
+        blind_index(key, b"13900000000"),
+        "不同明文的盲索引必须不同"
+    );
+}
+
+#[test]
+fn behavior_b30_encrypted_column_roundtrip() {
+    use rsbatis_core::EncryptedText;
+
+    #[derive(Entity, FromRow, Debug, Clone)]
+    #[rsbatis(table = "b_secret")]
+    struct Secret {
+        #[rsbatis(primary_key)]
+        id: Option<i64>,
+        /// 密文列：库里存密文
+        cipher: EncryptedText,
+        /// 盲索引列：等值查询用
+        blind: String,
+    }
+
+    let key = b"k3y-for-behavior-b30";
+    let mut db = new_db();
+    db.driver_mut()
+        .execute_batch("CREATE TABLE b_secret (id INTEGER PRIMARY KEY AUTOINCREMENT, cipher TEXT NOT NULL, blind TEXT NOT NULL);")
+        .expect("建表失败");
+
+    let encrypted = EncryptedText::encrypt(key, "13800000000");
+    let blind = rsbatis_core::crypto::blind_index(key, b"13800000000");
+    db.insert(&Secret {
+        id: None,
+        cipher: encrypted,
+        blind: blind.clone(),
+    })
+    .expect("插入失败");
+
+    // 库里存的是密文
+    let raw = db
+        .fetch(rsbatis::select! { Secret }.build(Dialect::Sqlite))
+        .expect("查询失败");
+    let stored = raw[0].get_by_name::<String>("cipher").expect("取列失败");
+    assert_ne!(stored, "13800000000", "库里应是密文");
+    assert_eq!(
+        raw[0].get_by_name::<String>("blind").expect("取列失败"),
+        blind
+    );
+
+    // 按盲索引等值查询能命中（密文本身不能等值查）
+    let hit = db
+        .fetch(
+            rsbatis::select! { Secret }
+                .filter(rsbatis_core::Expr::cmp(
+                    rsbatis_core::BinOp::Eq,
+                    rsbatis_core::Expr::col("b_secret", "blind"),
+                    rsbatis_core::Expr::lit(blind),
+                ))
+                .build(Dialect::Sqlite),
+        )
+        .expect("按盲索引查询失败");
+    assert_eq!(hit.len(), 1, "盲索引等值查询应能命中");
+}
+
 // ---------- B15 事务语义 ----------
 
 #[test]
