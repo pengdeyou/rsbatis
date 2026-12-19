@@ -13,6 +13,11 @@ pub struct DeleteStmt {
 }
 
 impl DeleteStmt {
+    /// 语句写入的表（行为规范 B21：缓存失效用）。
+    pub fn table(&self) -> &'static str {
+        self.table
+    }
+
     pub fn new(table: &'static str) -> Self {
         Self {
             table,
@@ -76,6 +81,7 @@ impl DeleteStmt {
                 text: out,
                 params,
                 warnings,
+                table: Some(self.table),
             };
         }
 
@@ -107,6 +113,7 @@ impl DeleteStmt {
             text: out,
             params,
             warnings,
+            table: Some(self.table),
         }
     }
 }

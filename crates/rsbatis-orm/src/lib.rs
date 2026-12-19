@@ -18,12 +18,14 @@
 
 #![forbid(unsafe_code)]
 
+pub mod cache;
 pub mod from_row;
 pub mod page;
 pub mod pool;
 mod relation;
 mod session;
 
+pub use cache::QueryCache;
 pub use from_row::FromRow;
 pub use page::{Page, PageRequest};
 pub use pool::{Pool, PooledConn};

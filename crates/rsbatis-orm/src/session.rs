@@ -26,6 +26,8 @@ pub use transaction::Transaction;
 pub struct Session<D: Driver> {
     driver: D,
     in_tx: bool,
+    /// 查询缓存（行为规范 B20 / B21）。`None` 表示不缓存。
+    cache: Option<std::sync::Arc<crate::cache::QueryCache>>,
 }
 
 /// 主键值为 0 时换成 `Entity::next_id()` 生成的值。
@@ -51,7 +53,21 @@ impl<D: Driver> Session<D> {
         Self {
             driver,
             in_tx: false,
+            cache: None,
         }
+    }
+
+    /// 挂上查询缓存（行为规范 B20 / B21）。
+    ///
+    /// 多个会话共享同一份缓存时，用 [`std::sync::Arc`] 包一层再传进来。
+    pub fn with_cache(mut self, cache: std::sync::Arc<crate::cache::QueryCache>) -> Self {
+        self.cache = Some(cache);
+        self
+    }
+
+    /// 当前会话用的缓存（可能有）。
+    pub fn cache(&self) -> Option<&std::sync::Arc<crate::cache::QueryCache>> {
+        self.cache.as_ref()
     }
 
     pub fn driver(&self) -> &D {
@@ -89,7 +105,17 @@ impl<D: Driver> Session<D> {
     /// 已经 `build` 好的 `&Sql`（`Sql` 自己实现了 `ToSql`）。
     pub fn execute(&mut self, stmt: impl ToSql) -> Result<usize, DriverError> {
         let sql = stmt.to_sql(self.dialect());
+        // 写操作后该表的全部缓存条目失效（行为规范 B21）
+        // 表名优先取语句自带的（构建后的 Sql 也带着），退回到语句本身。
+        self.invalidate_table(sql.table.or_else(|| stmt.cache_table()));
         self.driver.execute(&sql)
+    }
+
+    /// 让某张表的缓存条目全部失效（行为规范 B21）。
+    fn invalidate_table(&self, table: Option<&'static str>) {
+        if let (Some(cache), Some(table)) = (self.cache.as_ref(), table) {
+            cache.invalidate_table(table);
+        }
     }
 
     /// 对象式插入：把模型里所有字段收集成 `INSERT`，执行一条语句。
@@ -120,6 +146,7 @@ impl<D: Driver> Session<D> {
         for (col, value) in cols {
             stmt = stmt.set_raw(col, value);
         }
+        self.invalidate_table(Some(E::TABLE));
         self.execute(stmt.build(self.dialect()))
     }
 
@@ -300,6 +327,7 @@ impl<D: Driver> Session<D> {
 
         if !has_pk_value {
             // 没有主键值 = 新行，没有可冲突的对象，交给数据库生成主键
+            self.invalidate_table(Some(E::TABLE));
             return self.execute(stmt.build(self.dialect()));
         }
 
@@ -314,6 +342,7 @@ impl<D: Driver> Session<D> {
         } else {
             stmt = stmt.on_conflict_do_update(pk.iter().copied(), updatable);
         }
+        self.invalidate_table(Some(E::TABLE));
         self.execute(stmt.build(self.dialect()))
     }
 
@@ -333,7 +362,33 @@ impl<D: Driver> Session<D> {
     /// 读回所有行。
     pub fn fetch(&mut self, stmt: impl ToSql) -> Result<Vec<Row>, DriverError> {
         let sql = stmt.to_sql(self.dialect());
-        self.driver.fetch(&sql)
+        self.fetch_cached(&sql, stmt.select_table(), "")
+    }
+
+    /// 带缓存的读取（行为规范 B20）。
+    ///
+    /// 缓存键 = 表名 + 实体类型 + SQL 文本 + 参数值；
+    /// 实体类型为空串表示「原始行」这条路径。
+    fn fetch_cached(
+        &mut self,
+        sql: &rsbatis_core::Sql,
+        table: Option<&'static str>,
+        entity_type: &str,
+    ) -> Result<Vec<Row>, DriverError> {
+        let Some(cache) = self.cache.clone() else {
+            return self.driver.fetch(sql);
+        };
+        if !cache.enabled() {
+            return self.driver.fetch(sql);
+        }
+        let table = table.unwrap_or("");
+        let key = crate::cache::QueryCache::key(table, entity_type, &sql.text, &sql.params);
+        if let Some(rows) = cache.get(&key) {
+            return Ok(rows);
+        }
+        let rows = self.driver.fetch(sql)?;
+        cache.put(table, &key, rows.clone());
+        Ok(rows)
     }
 
     /// 读回第一行（没有则 `None`）。注意这不是 LIMIT 1 优化，驱动仍会读完整个结果集。
@@ -344,9 +399,8 @@ impl<D: Driver> Session<D> {
     /// 读回并转成模型。
     pub fn all<T: FromRow>(&mut self, stmt: impl ToSql) -> Result<Vec<T>, DriverError> {
         let sql = stmt.to_sql(self.dialect());
-        self.driver
-            .fetch(&sql)?
-            .iter()
+        let rows = self.fetch_cached(&sql, stmt.select_table(), std::any::type_name::<T>())?;
+        rows.iter()
             .map(T::from_row)
             .collect::<Result<Vec<T>, DriverError>>()
     }

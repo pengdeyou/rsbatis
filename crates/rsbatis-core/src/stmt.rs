@@ -118,6 +118,11 @@ impl SelectStmt {
         }
     }
 
+    /// 语句读取的表（行为规范 B20：缓存键里必须带表名）。
+    pub fn table(&self) -> &'static str {
+        self.table
+    }
+
     /// 用实体元信息构造：记下表名与全部列名，联表时才能自动投影。
     pub fn for_entity<E: crate::Entity>() -> Self {
         let mut s = Self::new(E::TABLE);
@@ -535,6 +540,7 @@ impl SelectStmt {
                 text: out,
                 params: std::mem::take(&mut params),
                 warnings,
+                table: None,
             };
         }
 
@@ -557,6 +563,7 @@ impl SelectStmt {
             text: out,
             params,
             warnings,
+            table: None,
         }
     }
 
@@ -667,6 +674,7 @@ impl SelectStmt {
             text: out,
             params,
             warnings,
+            table: None,
         }
     }
 

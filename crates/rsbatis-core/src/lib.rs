@@ -112,6 +112,18 @@ pub trait Entity {
 /// 也可以继续传已经 build 好的 `&Sql`（`Sql` 自己也实现了本 trait）。
 pub trait ToSql {
     fn to_sql(&self, dialect: Dialect) -> Sql;
+
+    /// 语句写入的表（行为规范 B21：写操作后该表的缓存条目全部失效）。
+    ///
+    /// 只读语句返回 `None`。默认实现返回 `None`，手写语句类型不受影响。
+    fn cache_table(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// 语句读取的表（行为规范 B20：缓存键里必须带表名）。
+    fn select_table(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 impl ToSql for Sql {
@@ -127,6 +139,15 @@ impl<T: ToSql + ?Sized> ToSql for &T {
 }
 
 impl ToSql for SelectStmt {
+    fn cache_table(&self) -> Option<&'static str> {
+        // 读语句不触发失效
+        None
+    }
+
+    fn select_table(&self) -> Option<&'static str> {
+        Some(self.table())
+    }
+
     fn to_sql(&self, dialect: Dialect) -> Sql {
         self.build(dialect)
     }
@@ -136,17 +157,29 @@ impl ToSql for InsertStmt {
     fn to_sql(&self, dialect: Dialect) -> Sql {
         self.build(dialect)
     }
+
+    fn cache_table(&self) -> Option<&'static str> {
+        Some(self.table())
+    }
 }
 
 impl ToSql for UpdateStmt {
     fn to_sql(&self, dialect: Dialect) -> Sql {
         self.build(dialect)
     }
+
+    fn cache_table(&self) -> Option<&'static str> {
+        Some(self.table())
+    }
 }
 
 impl ToSql for DeleteStmt {
     fn to_sql(&self, dialect: Dialect) -> Sql {
         self.build(dialect)
+    }
+
+    fn cache_table(&self) -> Option<&'static str> {
+        Some(self.table())
     }
 }
 

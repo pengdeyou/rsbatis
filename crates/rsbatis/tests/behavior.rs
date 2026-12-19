@@ -466,6 +466,77 @@ fn behavior_b13_optimistic_lock() {
     assert_eq!(rows[0].name, "乙", "版本不匹配时不应改动数据");
 }
 
+// ---------- B20 / B21 查询缓存 ----------
+
+#[test]
+fn behavior_b20_cache_key_contains_table_entity_and_params() {
+    use rsbatis::QueryCache;
+    let params = vec![rsbatis_core::Value::I64(1)];
+    let key = QueryCache::key(
+        "t_user",
+        "my::User",
+        "SELECT * FROM t_user WHERE id = ?",
+        &params,
+    );
+    assert!(key.contains("t_user"), "键里必须有表名：{}", key);
+    assert!(key.contains("my::User"), "键里必须有实体类型：{}", key);
+    assert!(key.contains("SELECT"), "键里必须有 SQL 文本：{}", key);
+    assert!(key.contains('1'), "键里必须有参数值：{}", key);
+
+    // 不同实体类型 → 不同键（同一张表不能串数据）
+    let other = QueryCache::key(
+        "t_user",
+        "my::Other",
+        "SELECT * FROM t_user WHERE id = ?",
+        &params,
+    );
+    assert_ne!(key, other, "实体类型不同，键必须不同");
+    // 不同参数 → 不同键
+    let params2 = vec![rsbatis_core::Value::I64(2)];
+    let key2 = QueryCache::key(
+        "t_user",
+        "my::User",
+        "SELECT * FROM t_user WHERE id = ?",
+        &params2,
+    );
+    assert_ne!(key, key2, "参数不同，键必须不同");
+}
+
+#[test]
+fn behavior_b21_write_invalidates_table_cache() {
+    use rsbatis::QueryCache;
+    let cache = std::sync::Arc::new(QueryCache::new(true));
+    let mut db = Session::new(SqliteDriver::open_in_memory().unwrap()).with_cache(cache.clone());
+    db.driver_mut()
+        .execute_batch(
+            "CREATE TABLE b_user (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT, age INTEGER);",
+        )
+        .expect("建表失败");
+
+    // 第一次查：走库
+    let first: Vec<BUser> = db.all(rsbatis::select! { BUser }).expect("查询失败");
+    assert!(first.is_empty());
+    let (hits, misses) = cache.stats();
+    assert_eq!(misses, 1, "首次查询未命中");
+
+    // 第二次查：命中缓存
+    let _: Vec<BUser> = db.all(rsbatis::select! { BUser }).expect("查询失败");
+    let (hits, _) = cache.stats();
+    assert_eq!(hits, 1, "第二次查询应命中缓存");
+
+    // 写入后该表的缓存失效
+    db.execute(
+        rsbatis::insert::<BUser>()
+            .set(BUser::name(), "甲")
+            .set_null(BUser::email())
+            .set_null(BUser::age())
+            .build(Dialect::Sqlite),
+    )
+    .expect("插入失败");
+    let after: Vec<BUser> = db.all(rsbatis::select! { BUser }).expect("查询失败");
+    assert_eq!(after.len(), 1, "写入后缓存应失效，重新查库才能看到新数据");
+}
+
 // ---------- B15 事务语义 ----------
 
 #[test]
