@@ -119,7 +119,7 @@ fn value_equals(actual: &Value, expected: &Json) -> bool {
             let e = b.as_f64().unwrap_or(f64::NAN);
             (a - e).abs() <= f64::max(1e-9, e.abs() * 1e-9)
         }
-        (a, b) => a.to_string() == b.to_string(),
+        (a, b) => a.to_string() == b.as_str().unwrap_or_default(),
     }
 }
 

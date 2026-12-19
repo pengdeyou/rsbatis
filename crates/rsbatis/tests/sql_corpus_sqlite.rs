@@ -76,7 +76,7 @@ fn value_equals(actual: &Value, expected: &Json) -> bool {
         }
         (Value::I64(a), Json::String(b)) => a.to_string() == *b,
         (Value::F64(a), Json::String(b)) => a.to_string() == *b,
-        (a, b) => a.to_string() == b.to_string(),
+        (a, b) => a.to_string() == b.as_str().unwrap_or_default(),
     }
 }
 

@@ -3,6 +3,32 @@
 本项目的包各自独立发版（Core 的语法层比门面的 API 稳定得多，没必要绑在一起），
 所以下面按**发布批次**记录，每批列出涉及的包版本。日期均为 2026-11-25（首日）。
 
+## Unreleased — 跨语言 SQL 语料对照 + 行为一致性测试
+
+### Added
+
+- 跨语言 SQL 语料对照（与 PyBatis / jBatis / pbatis / gbatis 同一份语料）：
+  - `crates/rsbatis/tests/sql_corpus_sqlite.rs` —— 执行层：143 条语句在 SQLite 真跑，
+    断言行数 / 行内容 / 标量值，并用 `verify` 复查数据影响
+  - `crates/rsbatis-core/tests/sql_corpus_compile.rs` —— 编译层：157 条按方言渲染，
+    验证占位符原生风格（`?` / `$N`）与 `expect_contains` 方言语法片段
+  - `crates/rsbatis/tests/sql_corpus_orm_sqlite.rs` —— ORM 对照层：11 项，
+    用 rsbatis 的表达式 API 表达同一批语句，结果与语料 expect 一致
+  - 语料本体在工作区根的 `sql_corpus/corpus.json`
+- 跨语言行为一致性测试 `crates/rsbatis/tests/behavior.rs`（19 项）：
+  B01 表名推导、B02 列名推导、B04 主键、B05 自增回填、B06 雪花主键、B07 NULL 语义、
+  B15 事务、B16 批量插入、B17 批量更新、B18 条件更新删除、B19 分页、B22 表达式语义、
+  B23 OR 优先级、B24 占位符风格、B25 类型转换、B26 未命中、B27 列名大小写、
+  B28 关联预加载、B29 关联写外键
+- `.cargo/config.toml`：`LIBSQLITE3_FLAGS=-DSQLITE_ENABLE_MATH_FUNCTIONS`
+  （libsqlite3-sys 的 bundled 构建默认不开数学函数，Python / PHP / Java / Go 侧都开，
+  语料要跑同一条语句，函数集必须一致）
+
+### Semantics
+
+- 软删除（B10~B12）、乐观锁（B13）、查询缓存（B20~B21）、字段加密（B30）、
+  水平分片（B31~B37）rsbatis 尚未提供，对照矩阵里记为未实现
+
 ## 0.1.0-alpha.29 — 多对多关系 + 关系过滤 + 级联写入（**尚未发布**，与 alpha.28 同批待发）
 
 ### Added
