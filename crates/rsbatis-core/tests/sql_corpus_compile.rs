@@ -224,4 +224,5 @@ fn sql_corpus_compiles_for_dialect() {
         checked += 1;
     }
     assert!(checked > 0, "没有语料语句");
+    println!("corpus statements: {}", checked);
 }

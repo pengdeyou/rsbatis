@@ -334,6 +334,8 @@ fn sql_corpus_orm_matches_python() {
         &statement(&corpus, "select_projection"),
     );
 
+    println!("corpus cases: 11");
+
     // 条件更新与删除
     let affected = db
         .execute(

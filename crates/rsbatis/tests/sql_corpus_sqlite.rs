@@ -438,4 +438,5 @@ fn sql_corpus_executes_like_python() {
         run_statement(&corpus, &spec);
     }
     assert!(executed > 0, "没有可执行语句");
+    println!("corpus statements: {}", executed);
 }
