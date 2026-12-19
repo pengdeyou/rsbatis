@@ -156,11 +156,21 @@ pub fn encrypt(key: &[u8], plaintext: &[u8]) -> String {
     for (i, b) in plaintext.iter().enumerate() {
         cipher.push(b ^ stream[i]);
     }
-    to_hex(&cipher)
+    // 版本前缀：将来换算法（AES-GCM 等）时旧密文仍能解开
+    format!("{}:{}", CIPHERTEXT_VERSION, to_hex(&cipher))
 }
 
+/// 密文的版本前缀。
+pub const CIPHERTEXT_VERSION: &str = "v1";
+
 /// 解密：密文（十六进制） → 明文。
-pub fn decrypt(key: &[u8], cipher_hex: &str) -> Option<Vec<u8>> {
+pub fn decrypt(key: &[u8], cipher_text: &str) -> Option<Vec<u8>> {
+    // 认版本前缀；没有前缀的按 v1 处理（早期格式）
+    let cipher_hex = match cipher_text.split_once(':') {
+        Some((version, rest)) if version == CIPHERTEXT_VERSION => rest,
+        Some((_, _)) => return None,
+        None => cipher_text,
+    };
     let raw = from_hex(cipher_hex)?;
     if raw.len() < 8 {
         return None;

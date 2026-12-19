@@ -10,6 +10,10 @@ pub struct DeleteStmt {
     /// 逻辑删除列（行为规范 B10~B12）。有值时 DELETE 渲染成
     /// `UPDATE 表 SET 列 = 1 WHERE … AND 列 = 0`。
     pub(crate) soft_delete: Option<&'static str>,
+    /// 逻辑删除的「已删除」值。
+    pub(crate) soft_delete_deleted: i64,
+    /// 逻辑删除的「未删除」值。
+    pub(crate) soft_delete_alive: i64,
 }
 
 impl DeleteStmt {
@@ -30,12 +34,21 @@ impl DeleteStmt {
             filter: None,
             returning: Vec::new(),
             soft_delete: None,
+            soft_delete_deleted: 1,
+            soft_delete_alive: 0,
         }
     }
 
     /// 逻辑删除列。设置后删除转为更新该列。
     pub fn soft_delete(mut self, column: &'static str) -> Self {
         self.soft_delete = Some(column);
+        self
+    }
+
+    /// 逻辑删除的取值（已删除值 / 未删除值）。
+    pub fn soft_delete_values(mut self, deleted: i64, alive: i64) -> Self {
+        self.soft_delete_deleted = deleted;
+        self.soft_delete_alive = alive;
         self
     }
 
@@ -70,12 +83,13 @@ impl DeleteStmt {
             out.push_str(&d.quote(self.table));
             out.push_str(" SET ");
             out.push_str(&d.quote(col));
-            out.push_str(" = 1");
+            out.push_str(" = ");
+            out.push_str(&self.soft_delete_deleted.to_string());
             // 只改「未删除」的行（未删除值 0，已删除值 1）
             let alive = Expr::cmp(
                 crate::expr::BinOp::Eq,
                 Expr::col(self.table, col),
-                Expr::lit(0i64),
+                Expr::lit(self.soft_delete_alive),
             );
             let filter = match &self.filter {
                 Some(f) => Expr::and(vec![f.clone(), alive]),

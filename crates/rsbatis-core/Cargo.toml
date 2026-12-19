@@ -13,7 +13,8 @@ documentation = "https://docs.rs/rsbatis-core"
 [dependencies]
 # 零依赖是默认状态：chrono 只有显式开 feature 才进来。
 # 理由：Core 层的价值在于"能被单独信任、单独审计"，日期不是所有人都在用的能力。
-chrono = { version = "0.4", default-features = false, features = ["std", "alloc"], optional = true }
+# clock：自动时间戳（B09）要取当前时间；Local 需要它
+chrono = { version = "0.4", default-features = false, features = ["std", "alloc", "clock"], optional = true }
 
 [features]
 default = []

@@ -76,6 +76,18 @@ pub trait Entity {
     /// 且 WHERE 带 `版本 = 原值`；版本不匹配时影响行数为 0。
     const VERSION_COLUMN: Option<&'static str> = None;
 
+    /// 自动创建时间列（行为规范 B09）。默认 `None`。
+    const AUTO_CREATE_TIME_COLUMN: Option<&'static str> = None;
+
+    /// 自动更新时间列（行为规范 B09）。默认 `None`。
+    const AUTO_UPDATE_TIME_COLUMN: Option<&'static str> = None;
+
+    /// 逻辑删除的「已删除」值（行为规范 B10）。默认 1。
+    const SOFT_DELETE_DELETED: i64 = 1;
+
+    /// 逻辑删除的「未删除」值（行为规范 B10）。默认 0。
+    const SOFT_DELETE_ALIVE: i64 = 0;
+
     /// 逻辑删除列（行为规范 B10~B12）。默认 `None`（实体没有逻辑删除）。
     ///
     /// 由字段上的 `#[rsbatis(soft_delete)]` 声明：该列的 0 表示未删除、1 表示已删除。
@@ -191,8 +203,14 @@ pub fn select<T: Entity>() -> SelectStmt {
 }
 
 /// 开始一个 `INSERT`。
+///
+/// 实体声明了自动创建时间列时，构建时若该列未赋值则填当前时间（行为规范 B09）。
 pub fn insert<T: Entity>() -> InsertStmt {
-    InsertStmt::new(T::TABLE)
+    let stmt = InsertStmt::new(T::TABLE);
+    match T::AUTO_CREATE_TIME_COLUMN {
+        Some(col) => stmt.auto_create_time(col),
+        None => stmt,
+    }
 }
 
 /// 开始一个 `UPDATE`。
@@ -201,7 +219,9 @@ pub fn insert<T: Entity>() -> InsertStmt {
 pub fn update<T: Entity>() -> UpdateStmt {
     let stmt = UpdateStmt::new(T::TABLE);
     match T::SOFT_DELETE_COLUMN {
-        Some(col) => stmt.soft_delete(col),
+        Some(col) => stmt
+            .soft_delete(col)
+            .soft_delete_values(T::SOFT_DELETE_DELETED, T::SOFT_DELETE_ALIVE),
         None => stmt,
     }
 }
@@ -213,7 +233,9 @@ pub fn update<T: Entity>() -> UpdateStmt {
 pub fn delete<T: Entity>() -> DeleteStmt {
     let stmt = DeleteStmt::new(T::TABLE);
     match T::SOFT_DELETE_COLUMN {
-        Some(col) => stmt.soft_delete(col),
+        Some(col) => stmt
+            .soft_delete(col)
+            .soft_delete_values(T::SOFT_DELETE_DELETED, T::SOFT_DELETE_ALIVE),
         None => stmt,
     }
 }
@@ -227,7 +249,9 @@ pub fn delete_hard<T: Entity>() -> DeleteStmt {
 pub fn restore<T: Entity>() -> UpdateStmt {
     let stmt = UpdateStmt::new(T::TABLE);
     match T::SOFT_DELETE_COLUMN {
-        Some(col) => stmt.restore(col),
+        Some(col) => stmt
+            .restore(col)
+            .soft_delete_values(T::SOFT_DELETE_DELETED, T::SOFT_DELETE_ALIVE),
         None => stmt,
     }
 }

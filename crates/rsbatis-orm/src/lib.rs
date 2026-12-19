@@ -32,4 +32,7 @@ pub use page::{Page, PageRequest};
 pub use pool::{Pool, PooledConn};
 pub use relation::{BelongsTo, HasMany, HasOne, ManyToMany};
 pub use session::{Session, Transaction};
-pub use sharding::{ShardFilter, ShardRouter, ShardedTable, ShardingSession, SortKey};
+pub use sharding::{
+    DatabaseShards, ShardBackend, ShardFilter, ShardRouter, ShardedTable, ShardingSession, SortKey,
+    TableShards,
+};

@@ -10,11 +10,19 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use rsbatis_driver::Row;
 
-/// 缓存条目：一次查询的结果集。
-type Entries = HashMap<String, Vec<Row>>;
+/// 一条缓存条目：结果集 + 写入时刻。
+#[derive(Clone, Debug)]
+struct CacheEntry {
+    rows: Vec<Row>,
+    at: Instant,
+}
+
+/// 缓存条目：键 → 条目。
+type Entries = HashMap<String, CacheEntry>;
 
 /// 查询缓存。
 ///
@@ -28,12 +36,16 @@ pub struct QueryCache {
 #[derive(Debug, Default)]
 struct CacheInner {
     enabled: bool,
-    /// 键 → 结果集
+    /// 键 → 条目
     entries: Entries,
     /// 表名 → 该表用到的键（写入后按表批量失效）
     by_table: HashMap<String, Vec<String>>,
     hits: u64,
     misses: u64,
+    /// 容量上限（0 = 不限）。超了淘汰最早写入的一条。
+    max_entries: usize,
+    /// 存活时间（None = 永不过期）。
+    ttl: Option<Duration>,
 }
 
 impl QueryCache {
@@ -44,6 +56,20 @@ impl QueryCache {
                 enabled,
                 ..Default::default()
             }),
+        }
+    }
+
+    /// 设置容量上限（0 = 不限）。超出时淘汰**最早写入**的一条。
+    pub fn set_max_entries(&self, max: usize) {
+        if let Ok(mut c) = self.inner.lock() {
+            c.max_entries = max;
+        }
+    }
+
+    /// 设置存活时间（`None` = 永不过期）。
+    pub fn set_ttl(&self, ttl: Option<Duration>) {
+        if let Ok(mut c) = self.inner.lock() {
+            c.ttl = ttl;
         }
     }
 
@@ -87,11 +113,20 @@ impl QueryCache {
         if !c.enabled {
             return None;
         }
+        // 过期即视为未命中（并顺手删掉）
+        let expired = c
+            .entries
+            .get(key)
+            .and_then(|e| c.ttl.map(|ttl| e.at.elapsed() > ttl))
+            .unwrap_or(false);
+        if expired {
+            c.entries.remove(key);
+        }
         let found = c.entries.get(key).cloned();
         match found {
-            Some(rows) => {
+            Some(entry) => {
                 c.hits += 1;
-                Some(rows)
+                Some(entry.rows)
             }
             None => {
                 c.misses += 1;
@@ -108,11 +143,33 @@ impl QueryCache {
         if !c.enabled {
             return;
         }
-        c.entries.insert(key.to_string(), rows);
+        c.entries.insert(
+            key.to_string(),
+            CacheEntry {
+                rows,
+                at: Instant::now(),
+            },
+        );
         c.by_table
             .entry(table.to_string())
             .or_default()
             .push(key.to_string());
+        // 容量上限：超了就淘汰最早写入的一条
+        if c.max_entries > 0 {
+            while c.entries.len() > c.max_entries {
+                let oldest = c
+                    .entries
+                    .iter()
+                    .min_by_key(|(_, e)| e.at)
+                    .map(|(k, _)| k.clone());
+                match oldest {
+                    Some(k) => {
+                        c.entries.remove(&k);
+                    }
+                    None => break,
+                }
+            }
+        }
     }
 
     /// 让某张表的全部条目失效（行为规范 B21）。

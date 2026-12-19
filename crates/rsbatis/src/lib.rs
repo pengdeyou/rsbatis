@@ -59,9 +59,9 @@ pub use rsbatis_driver::{Driver, DriverError, ErrorKind, Row};
 // Session / 事务 / FromRow：开了任意驱动就能用
 #[cfg(feature = "orm")]
 pub use rsbatis_orm::{
-    BelongsTo, FromRow, HasMany, HasOne, ManyToMany, Page, PageRequest, Pool, PooledConn,
-    QueryCache, Session, ShardFilter, ShardRouter, ShardedTable, ShardingSession, SortKey,
-    Transaction,
+    BelongsTo, DatabaseShards, FromRow, HasMany, HasOne, ManyToMany, Page, PageRequest, Pool,
+    PooledConn, QueryCache, Session, ShardBackend, ShardFilter, ShardRouter, ShardedTable,
+    ShardingSession, SortKey, TableShards, Transaction,
 };
 
 // 迁移工具：需要 orm（它要借 Session 执行），所以下面两条 cfg 缺一不可

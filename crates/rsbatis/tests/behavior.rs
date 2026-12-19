@@ -647,7 +647,7 @@ struct BShardUser {
 
 /// 分片环境：4 个物理分片表。
 fn shard_env() -> (
-    rsbatis::ShardingSession<SqliteDriver>,
+    rsbatis::ShardingSession<rsbatis::TableShards<SqliteDriver>>,
     rsbatis::ShardedTable,
 ) {
     let mut db = Session::new(SqliteDriver::open_in_memory().expect("打开 SQLite 失败"));
@@ -674,7 +674,8 @@ fn shard_env() -> (
         ],
         "user_id",
     );
-    let sharding = rsbatis::ShardingSession::new(db, vec![table.clone()]);
+    let sharding =
+        rsbatis::ShardingSession::new(rsbatis::TableShards::new(db), vec![table.clone()]);
     (sharding, table)
 }
 
@@ -698,6 +699,7 @@ fn behavior_b31_shard_write_routing() {
     for i in 0..4u32 {
         let physical = table.physical_table(i);
         let count = sharding
+            .backend()
             .session()
             .fetch(
                 rsbatis_core::SelectStmt::new(physical)
@@ -887,6 +889,52 @@ fn behavior_b37_shard_global_paging() {
         .expect("分页失败");
     assert!(page.items.is_empty(), "越界页应为空");
     assert_eq!(page.total, 10, "越界页总数不变");
+}
+
+#[test]
+fn behavior_b31_shard_backend_database_level() {
+    // 独立库级分片（PHP 口径）：每个分片一个连接 / 一个库，
+    // 表名保持逻辑表名 —— 路由与合并语义必须与物理表级一致
+    let mut sessions = Vec::new();
+    for _ in 0..2 {
+        let mut db = Session::new(SqliteDriver::open_in_memory().expect("打开 SQLite 失败"));
+        db.driver_mut()
+            .execute_batch("CREATE TABLE b_shard_user (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, user_id INTEGER NOT NULL);")
+            .expect("建表失败");
+        sessions.push(db);
+    }
+    let table = rsbatis::ShardedTable::new(
+        "b_shard_user",
+        vec!["b_shard_user_0", "b_shard_user_1"],
+        "user_id",
+    );
+    let mut sharding =
+        rsbatis::ShardingSession::new(rsbatis::DatabaseShards::new(sessions), vec![table]);
+
+    for user_id in 1..=4i64 {
+        sharding
+            .insert(&BShardUser {
+                id: None,
+                name: format!("n{}", user_id),
+                user_id,
+            })
+            .expect("写入失败");
+    }
+    // 广播：两个库的数据合并
+    let all = sharding
+        .find::<BShardUser>(&ShardFilter::broadcast())
+        .expect("查询失败");
+    assert_eq!(all.len(), 4, "两个库的数据都应被合并");
+    // 命中：只查命中的那个库
+    let hit = sharding
+        .find::<BShardUser>(&ShardFilter::by_shard_key(rsbatis::Value::I64(1)))
+        .expect("查询失败");
+    assert_eq!(hit.len(), 2, "只应命中一个分片");
+    // 计数 = 各分片之和
+    let total = sharding
+        .count::<BShardUser>(&ShardFilter::broadcast())
+        .expect("计数失败");
+    assert_eq!(total, 4);
 }
 
 // ---------- B15 事务语义 ----------

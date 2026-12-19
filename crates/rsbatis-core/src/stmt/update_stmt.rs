@@ -15,6 +15,10 @@ pub struct UpdateStmt {
     /// 乐观锁（行为规范 B13）：版本列 + 调用方读到的版本值。
     /// 更新时版本 `+1`，且 WHERE 带 `版本 = 原值`。
     pub(crate) version: Option<(&'static str, i64)>,
+    /// 逻辑删除的「已删除」值。
+    pub(crate) soft_delete_deleted: i64,
+    /// 逻辑删除的「未删除」值。
+    pub(crate) soft_delete_alive: i64,
 }
 
 impl UpdateStmt {
@@ -38,6 +42,8 @@ impl UpdateStmt {
             soft_delete: None,
             restore: false,
             version: None,
+            soft_delete_deleted: 1,
+            soft_delete_alive: 0,
         }
     }
 
@@ -56,12 +62,19 @@ impl UpdateStmt {
         self
     }
 
+    /// 逻辑删除的取值（已删除值 / 未删除值）。
+    pub fn soft_delete_values(mut self, deleted: i64, alive: i64) -> Self {
+        self.soft_delete_deleted = deleted;
+        self.soft_delete_alive = alive;
+        self
+    }
+
     /// 恢复（行为规范 B12）：把逻辑删除列置回未删除值，且只作用于已删除的行。
     pub fn restore(mut self, column: &'static str) -> Self {
         self.soft_delete = Some(column);
         self.restore = true;
         // 恢复本身就是一次赋值：逻辑删除列 → 未删除值（0）
-        self.sets.push((column, Value::I64(0)));
+        self.sets.push((column, Value::I64(self.soft_delete_alive)));
         self
     }
 
@@ -150,7 +163,11 @@ impl UpdateStmt {
         });
         // 逻辑删除：只改「未删除」的行；恢复模式只改「已删除」的行
         let scope = self.soft_delete.map(|col| {
-            let value = if self.restore { 1i64 } else { 0i64 };
+            let value = if self.restore {
+                self.soft_delete_deleted
+            } else {
+                self.soft_delete_alive
+            };
             Expr::cmp(
                 crate::expr::BinOp::Eq,
                 Expr::col(self.table, col),

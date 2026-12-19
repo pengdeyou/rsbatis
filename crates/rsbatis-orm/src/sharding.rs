@@ -21,17 +21,22 @@ use rsbatis_core::{Entity, Value};
 
 use crate::from_row::FromRow;
 use crate::page::{Page, PageRequest};
-use crate::session::Session;
 
+mod database_shards;
+mod shard_backend;
 mod shard_filter;
 mod shard_router;
 mod sharded_table;
 mod sort_key;
+mod table_shards;
 
+pub use self::database_shards::DatabaseShards;
+pub use self::shard_backend::ShardBackend;
 pub use self::shard_filter::ShardFilter;
 pub use self::shard_router::ShardRouter;
 pub use self::sharded_table::ShardedTable;
 pub use self::sort_key::SortKey;
+pub use self::table_shards::TableShards;
 
 impl SortKey {
     /// 升序键。
@@ -48,21 +53,29 @@ impl SortKey {
     }
 }
 
-/// 分片会话：在**一个连接**上操作多张物理表（物理表级分片）。
-pub struct ShardingSession<D: rsbatis_driver::Driver> {
-    session: Session<D>,
+/// 分片会话：把语句派发到分片后端（物理表级或独立库级）。
+///
+/// 路由、合并、排序、分页的语义都在这里，**与后端无关**——
+/// 换后端只换「一句话发到哪个库、哪张表」。
+pub struct ShardingSession<B: ShardBackend> {
+    backend: B,
     tables: Vec<ShardedTable>,
 }
 
-impl<D: rsbatis_driver::Driver> ShardingSession<D> {
+impl<B: ShardBackend> ShardingSession<B> {
     /// 新建分片会话。
-    pub fn new(session: Session<D>, tables: Vec<ShardedTable>) -> Self {
-        Self { session, tables }
+    pub fn new(backend: B, tables: Vec<ShardedTable>) -> Self {
+        Self { backend, tables }
     }
 
-    /// 底层会话（需要非分片能力时用）。
-    pub fn session(&mut self) -> &mut Session<D> {
-        &mut self.session
+    /// 后端（需要直接操作分片时用）。
+    pub fn backend(&mut self) -> &mut B {
+        &mut self.backend
+    }
+
+    /// 方言。
+    fn dialect(&self) -> rsbatis_core::Dialect {
+        self.backend.dialect()
     }
 
     /// 逻辑表配置。
@@ -107,12 +120,14 @@ impl<D: rsbatis_driver::Driver> ShardingSession<D> {
 
         let mut cols: Vec<(&'static str, Value)> = Vec::new();
         model.column_values(&mut cols);
-        let mut stmt = rsbatis_core::insert::<E>();
-        stmt = stmt.set_table(physical);
-        for (col, value) in cols {
-            stmt = stmt.set_raw(col, value);
-        }
-        let affected = self.session.execute(stmt.build(self.session.dialect()))?;
+        let dialect = self.dialect();
+        let affected = self.backend.execute(shard, table.logical, physical, &|t| {
+            let mut stmt = rsbatis_core::insert::<E>().set_table(t);
+            for (col, value) in &cols {
+                stmt = stmt.set_raw(col, value.clone());
+            }
+            stmt.build(dialect)
+        })?;
         Ok(affected as i64)
     }
 
@@ -125,14 +140,17 @@ impl<D: rsbatis_driver::Driver> ShardingSession<D> {
     ) -> Result<Vec<rsbatis_driver::Row>, rsbatis_driver::DriverError> {
         let table = self.require_table(T::TABLE)?;
         let shards = filter.hit_shards(&table);
+        let dialect = self.dialect();
         let mut out: Vec<rsbatis_driver::Row> = Vec::new();
         for shard in shards {
             let physical = table.physical_table(shard);
-            let mut stmt = rsbatis_core::SelectStmt::new(physical).columns(T::COLUMNS.to_vec());
-            if let Some(cond) = &filter.condition {
-                stmt = stmt.filter(cond.clone());
-            }
-            let rows = self.session.fetch(stmt.build(self.session.dialect()))?;
+            let rows = self.backend.fetch(shard, table.logical, physical, &|t| {
+                let mut stmt = rsbatis_core::SelectStmt::new(t).columns(T::COLUMNS.to_vec());
+                if let Some(cond) = &filter.condition {
+                    stmt = stmt.filter(cond.clone());
+                }
+                stmt.build(dialect)
+            })?;
             out.extend(rows);
         }
         Ok(out)
@@ -147,15 +165,17 @@ impl<D: rsbatis_driver::Driver> ShardingSession<D> {
     ) -> Result<u64, rsbatis_driver::DriverError> {
         let table = self.require_table(T::TABLE)?;
         let shards = filter.hit_shards(&table);
+        let dialect = self.dialect();
         let mut total = 0u64;
         for shard in shards {
             let physical = table.physical_table(shard);
-            let mut stmt = rsbatis_core::SelectStmt::new(physical).columns(T::COLUMNS.to_vec());
-            if let Some(cond) = &filter.condition {
-                stmt = stmt.filter(cond.clone());
-            }
-            let count_sql = stmt.build_count(self.session.dialect());
-            let rows = self.session.fetch(count_sql)?;
+            let rows = self.backend.fetch(shard, table.logical, physical, &|t| {
+                let mut stmt = rsbatis_core::SelectStmt::new(t).columns(T::COLUMNS.to_vec());
+                if let Some(cond) = &filter.condition {
+                    stmt = stmt.filter(cond.clone());
+                }
+                stmt.build_count(dialect)
+            })?;
             if let Some(row) = rows.first() {
                 total += row.get::<i64>(0).unwrap_or(0) as u64;
             }
@@ -173,17 +193,20 @@ impl<D: rsbatis_driver::Driver> ShardingSession<D> {
     ) -> Result<usize, rsbatis_driver::DriverError> {
         let table = self.require_table(T::TABLE)?;
         let shards = filter.hit_shards(&table);
+        let dialect = self.dialect();
         let mut affected = 0usize;
         for shard in shards {
             let physical = table.physical_table(shard);
-            let mut stmt = rsbatis_core::update::<T>().set_table(physical);
-            for (col, value) in &sets {
-                stmt = stmt.set_raw(col, value.clone());
-            }
-            if let Some(cond) = &filter.condition {
-                stmt = stmt.filter(cond.clone());
-            }
-            affected += self.session.execute(stmt.build(self.session.dialect()))?;
+            affected += self.backend.execute(shard, table.logical, physical, &|t| {
+                let mut stmt = rsbatis_core::update::<T>().set_table(t);
+                for (col, value) in &sets {
+                    stmt = stmt.set_raw(col, value.clone());
+                }
+                if let Some(cond) = &filter.condition {
+                    stmt = stmt.filter(cond.clone());
+                }
+                stmt.build(dialect)
+            })?;
         }
         Ok(affected)
     }
@@ -195,14 +218,17 @@ impl<D: rsbatis_driver::Driver> ShardingSession<D> {
     ) -> Result<usize, rsbatis_driver::DriverError> {
         let table = self.require_table(T::TABLE)?;
         let shards = filter.hit_shards(&table);
+        let dialect = self.dialect();
         let mut affected = 0usize;
         for shard in shards {
             let physical = table.physical_table(shard);
-            let mut stmt = rsbatis_core::delete::<T>().set_table(physical);
-            if let Some(cond) = &filter.condition {
-                stmt = stmt.filter(cond.clone());
-            }
-            affected += self.session.execute(stmt.build(self.session.dialect()))?;
+            affected += self.backend.execute(shard, table.logical, physical, &|t| {
+                let mut stmt = rsbatis_core::delete::<T>().set_table(t);
+                if let Some(cond) = &filter.condition {
+                    stmt = stmt.filter(cond.clone());
+                }
+                stmt.build(dialect)
+            })?;
         }
         Ok(affected)
     }

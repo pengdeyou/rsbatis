@@ -12,12 +12,20 @@ pub struct InsertStmt {
     pub(crate) conflict_target: Vec<&'static str>,
     /// 冲突时要执行的 SET 列表。**非空即表示走 upsert**，优先于 do_nothing。
     pub(crate) conflict_sets: Vec<(&'static str, ConflictSet)>,
+    /// 自动创建时间列（行为规范 B09）。构建时若该列还没赋值则填当前时间。
+    pub(crate) auto_create_time: Option<&'static str>,
 }
 
 impl InsertStmt {
     /// 语句写入的表（行为规范 B21：缓存失效用）。
     pub fn table(&self) -> &'static str {
         self.table
+    }
+
+    /// 自动创建时间列（行为规范 B09）：构建时若该列未赋值则填当前时间。
+    pub fn auto_create_time(mut self, column: &'static str) -> Self {
+        self.auto_create_time = Some(column);
+        self
     }
 
     /// 换成另一张物理表（水平分片用：逻辑表 → 物理分片表）。
@@ -34,6 +42,7 @@ impl InsertStmt {
             on_conflict_do_nothing: false,
             conflict_target: Vec::new(),
             conflict_sets: Vec::new(),
+            auto_create_time: None,
         }
     }
 
@@ -105,13 +114,32 @@ impl InsertStmt {
     }
 
     pub fn build(&self, d: Dialect) -> Sql {
+        // 自动创建时间（行为规范 B09）：该列没赋值就填当前时间
+        #[allow(unused_mut)]
+        let mut values = self.values.clone();
+        #[cfg(feature = "chrono")]
+        let auto_time_warning: Option<String> = None;
+        #[cfg(not(feature = "chrono"))]
+        let auto_time_warning: Option<String> =
+            Some("自动时间戳需要开启 chrono feature，本次不填充该列".to_string());
+        if let Some(col) = self.auto_create_time {
+            if !values.iter().any(|(c, _)| *c == col) {
+                #[cfg(feature = "chrono")]
+                {
+                    values.push((col, Value::DateTime(chrono::Local::now().naive_local())));
+                }
+            }
+        }
         let mut out = String::from("INSERT INTO ");
         out.push_str(&d.quote(self.table));
 
         let mut params = Vec::new();
         let mut warnings = Vec::new();
+        if let Some(w) = auto_time_warning {
+            warnings.push(w);
+        }
 
-        if self.values.is_empty() {
+        if values.is_empty() {
             // 没有任何列时用 DEFAULT VALUES（SQLite / PostgreSQL 支持）
             if d.supports_returning() {
                 out.push_str(" DEFAULT VALUES");
@@ -123,14 +151,14 @@ impl InsertStmt {
             }
         } else {
             out.push_str(" (");
-            for (i, (c, _)) in self.values.iter().enumerate() {
+            for (i, (c, _)) in values.iter().enumerate() {
                 if i > 0 {
                     out.push_str(", ");
                 }
                 out.push_str(&d.quote(c));
             }
             out.push_str(") VALUES (");
-            for (i, (_, v)) in self.values.iter().enumerate() {
+            for (i, (_, v)) in values.iter().enumerate() {
                 if i > 0 {
                     out.push_str(", ");
                 }

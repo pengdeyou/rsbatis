@@ -27,7 +27,7 @@ use proc_macro2::{TokenStream as TokenStream2, TokenTree};
 use quote::{format_ident, quote};
 use syn::{
     spanned::Spanned, BinOp as SynBinOp, Data, DeriveInput, Expr as SynExpr, Field, Fields,
-    GenericArgument, LitStr, Member, PathArguments, Type, UnOp,
+    GenericArgument, LitInt, LitStr, Member, PathArguments, Type, UnOp,
 };
 
 /// 宏展开时引用的门面包路径。proc-macro 没有 `$crate`，只能硬编码；
@@ -450,6 +450,12 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
     let mut soft_delete_col: Option<String> = None;
     // 乐观锁版本列（行为规范 B13）：最多一个
     let mut version_col: Option<String> = None;
+    // 自动时间戳列（行为规范 B09）
+    let mut auto_create_col: Option<String> = None;
+    let mut auto_update_col: Option<String> = None;
+    // 逻辑删除的取值（行为规范 B10）
+    let mut soft_delete_deleted_value: i64 = 1;
+    let mut soft_delete_alive_value: i64 = 0;
     // 列访问器直接用字段名（`User::age()`），所以字段名不能与 `Entity` / `FromRow`
     // 的关联项重名，否则生成的可选项会和 trait 里的项撞在一起，报错指向宏而非用户。
     const RESERVED: &[&str] = &[
@@ -485,6 +491,8 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
         let snowflake = attrs.snowflake;
         let ignore = attrs.ignore;
         let soft_delete = attrs.soft_delete;
+        let soft_delete_deleted = attrs.soft_delete_deleted;
+        let soft_delete_alive = attrs.soft_delete_alive;
         let unique = attrs.unique;
         let version = attrs.version;
         let auto_create_time = attrs.auto_create_time;
@@ -647,6 +655,16 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
         if is_pk {
             pk_names.push(col.clone());
         }
+        if auto_create_time {
+            auto_create_col = Some(col.clone());
+        }
+        if auto_update_time {
+            auto_update_col = Some(col.clone());
+        }
+        if soft_delete {
+            soft_delete_deleted_value = soft_delete_deleted;
+            soft_delete_alive_value = soft_delete_alive;
+        }
         if version {
             if let Some(prev) = &version_col {
                 return Err(syn::Error::new(
@@ -698,6 +716,17 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
         Some(col) => quote! { ::core::option::Option::Some(#col) },
         None => quote! { ::core::option::Option::None },
     };
+    let soft_delete_deleted_lit =
+        LitInt::new(&soft_delete_deleted_value.to_string(), ast.ident.span());
+    let soft_delete_alive_lit = LitInt::new(&soft_delete_alive_value.to_string(), ast.ident.span());
+    let auto_create_lit = match &auto_create_col {
+        Some(col) => quote! { ::core::option::Option::Some(#col) },
+        None => quote! { ::core::option::Option::None },
+    };
+    let auto_update_lit = match &auto_update_col {
+        Some(col) => quote! { ::core::option::Option::Some(#col) },
+        None => quote! { ::core::option::Option::None },
+    };
 
     let next_id_fn = if snowflake_field {
         quote! {
@@ -719,6 +748,10 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
             const NULLABLE: &'static [&'static str] = &[#(#null_lits),*];
             const PRIMARY_KEY: &'static [&'static str] = &[#(#pk_lits),*];
             const SOFT_DELETE_COLUMN: ::core::option::Option<&'static str> = #soft_delete_lit;
+            const SOFT_DELETE_DELETED: i64 = #soft_delete_deleted_lit;
+            const SOFT_DELETE_ALIVE: i64 = #soft_delete_alive_lit;
+            const AUTO_CREATE_TIME_COLUMN: ::core::option::Option<&'static str> = #auto_create_lit;
+            const AUTO_UPDATE_TIME_COLUMN: ::core::option::Option<&'static str> = #auto_update_lit;
             const VERSION_COLUMN: ::core::option::Option<&'static str> = #version_lit;
 
             fn column_values(
@@ -785,6 +818,8 @@ struct FieldAttrs {
     snowflake: bool,
     ignore: bool,
     soft_delete: bool,
+    soft_delete_deleted: i64,
+    soft_delete_alive: i64,
     unique: bool,
     version: bool,
     auto_create_time: bool,
@@ -797,6 +832,8 @@ fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<FieldAttrs> {
     let mut snowflake = false;
     let mut ignore = false;
     let mut soft_delete = false;
+    let mut soft_delete_deleted: i64 = 1;
+    let mut soft_delete_alive: i64 = 0;
     let mut unique = false;
     let mut version = false;
     let mut auto_create_time = false;
@@ -821,6 +858,40 @@ fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<FieldAttrs> {
                 Ok(())
             } else if meta.path.is_ident("soft_delete") {
                 soft_delete = true;
+                // 可选：soft_delete(deleted = 1, alive = 0)
+                if meta.input.peek(syn::Token![=]) {
+                    let value = meta.value()?.parse::<syn::LitInt>()?;
+                    let n: i64 = value.base10_parse()?;
+                    if n == 0 {
+                        return Err(meta.error("soft_delete 的 deleted 值不能是 0"));
+                    }
+                    soft_delete_deleted = n;
+                } else if meta.input.peek(syn::token::Paren) {
+                    let content;
+                    syn::parenthesized!(content in meta.input);
+                    while !content.is_empty() {
+                        let key: syn::Ident = content.parse()?;
+                        let _: syn::Token![=] = content.parse()?;
+                        let value = content.parse::<syn::LitInt>()?;
+                        let n: i64 = value.base10_parse()?;
+                        match key.to_string().as_str() {
+                            "deleted" => soft_delete_deleted = n,
+                            "alive" => soft_delete_alive = n,
+                            other => {
+                                return Err(syn::Error::new(
+                                    key.span(),
+                                    format!(
+                                        "soft_delete 不认识 `{}`（可用 deleted / alive）",
+                                        other
+                                    ),
+                                ))
+                            }
+                        }
+                        if content.peek(syn::Token![,]) {
+                            let _: syn::Token![,] = content.parse()?;
+                        }
+                    }
+                }
                 Ok(())
             } else if meta.path.is_ident("version") {
                 version = true;
@@ -848,6 +919,8 @@ fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<FieldAttrs> {
         snowflake,
         ignore,
         soft_delete,
+        soft_delete_deleted,
+        soft_delete_alive,
         unique,
         version,
         auto_create_time,
