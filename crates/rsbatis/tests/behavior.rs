@@ -7,7 +7,8 @@
 //! 查询缓存（B20~B21）、字段加密（B30）、水平分片（B31~B37）rsbatis 尚未提供，
 //! 在对照脚本里记为未实现。
 
-use rsbatis::{Dialect, Entity, FromRow, HasMany, Session, SqliteDriver};
+use rsbatis::{Dialect, Entity, FromRow, HasMany, Session, ShardFilter, SortKey, SqliteDriver};
+use rsbatis_core::EncryptedText;
 
 // ---------- 测试实体 ----------
 
@@ -516,7 +517,7 @@ fn behavior_b21_write_invalidates_table_cache() {
     // 第一次查：走库
     let first: Vec<BUser> = db.all(rsbatis::select! { BUser }).expect("查询失败");
     assert!(first.is_empty());
-    let (hits, misses) = cache.stats();
+    let (_hits, misses) = cache.stats();
     assert_eq!(misses, 1, "首次查询未命中");
 
     // 第二次查：命中缓存
@@ -580,8 +581,6 @@ fn behavior_b30_encrypted_field() {
 
 #[test]
 fn behavior_b30_encrypted_column_roundtrip() {
-    use rsbatis_core::EncryptedText;
-
     #[derive(Entity, FromRow, Debug, Clone)]
     #[rsbatis(table = "b_secret")]
     struct Secret {
@@ -632,6 +631,262 @@ fn behavior_b30_encrypted_column_roundtrip() {
         )
         .expect("按盲索引查询失败");
     assert_eq!(hit.len(), 1, "盲索引等值查询应能命中");
+}
+
+// ---------- B31~B37 水平分片 ----------
+
+#[derive(Entity, FromRow, Debug, Clone)]
+#[rsbatis(table = "b_shard_user")]
+struct BShardUser {
+    #[rsbatis(primary_key)]
+    id: Option<i64>,
+    name: String,
+    /// 分片键
+    user_id: i64,
+}
+
+/// 分片环境：4 个物理分片表。
+fn shard_env() -> (
+    rsbatis::ShardingSession<SqliteDriver>,
+    rsbatis::ShardedTable,
+) {
+    let mut db = Session::new(SqliteDriver::open_in_memory().expect("打开 SQLite 失败"));
+    for name in [
+        "b_shard_user_0",
+        "b_shard_user_1",
+        "b_shard_user_2",
+        "b_shard_user_3",
+    ] {
+        db.driver_mut()
+            .execute_batch(&format!(
+                "CREATE TABLE {} (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, user_id INTEGER NOT NULL);",
+                name
+            ))
+            .expect("建表失败");
+    }
+    let table = rsbatis::ShardedTable::new(
+        "b_shard_user",
+        vec![
+            "b_shard_user_0",
+            "b_shard_user_1",
+            "b_shard_user_2",
+            "b_shard_user_3",
+        ],
+        "user_id",
+    );
+    let sharding = rsbatis::ShardingSession::new(db, vec![table.clone()]);
+    (sharding, table)
+}
+
+#[test]
+fn behavior_b31_shard_write_routing() {
+    let (mut sharding, table) = shard_env();
+
+    // 分片键决定目标物理分片
+    for (user_id, name) in [(1i64, "甲"), (2, "乙"), (3, "丙"), (4, "丁")] {
+        sharding
+            .insert(&BShardUser {
+                id: None,
+                name: name.into(),
+                user_id,
+            })
+            .expect("写入失败");
+    }
+
+    // 每个分片表里都应有数据（4 条 → 4 个分片各 1 条）
+    let mut per_shard = 0;
+    for i in 0..4u32 {
+        let physical = table.physical_table(i);
+        let count = sharding
+            .session()
+            .fetch(
+                rsbatis_core::SelectStmt::new(physical)
+                    .columns(BShardUser::COLUMNS.to_vec())
+                    .build(Dialect::Sqlite),
+            )
+            .expect("查询失败")
+            .len();
+        per_shard += count;
+    }
+    assert_eq!(per_shard, 4, "4 条记录应落到 4 个分片表里");
+}
+
+#[test]
+fn behavior_b32_shard_query_hit() {
+    let (mut sharding, _table) = shard_env();
+    for user_id in 1..=8i64 {
+        sharding
+            .insert(&BShardUser {
+                id: None,
+                name: format!("n{}", user_id),
+                user_id,
+            })
+            .expect("写入失败");
+    }
+
+    // 带分片键：只查命中的分片（user_id=1 → 分片 1，其余分片各 2 条）
+    let rows = sharding
+        .find::<BShardUser>(&ShardFilter::by_shard_key(rsbatis::Value::I64(1)))
+        .expect("查询失败");
+    assert_eq!(rows.len(), 2, "只应命中一个分片");
+
+    // 不带分片键 → 广播（全部 8 条）
+    let all = sharding
+        .find::<BShardUser>(&ShardFilter::broadcast())
+        .expect("查询失败");
+    assert_eq!(all.len(), 8, "广播应拿到全部分片的数据");
+}
+
+#[test]
+fn behavior_b33_shard_broadcast_query() {
+    let (mut sharding, _table) = shard_env();
+    for user_id in 1..=8i64 {
+        sharding
+            .insert(&BShardUser {
+                id: None,
+                name: format!("n{}", user_id),
+                user_id,
+            })
+            .expect("写入失败");
+    }
+    // 不带分片键 → 广播到全部分片，结果按分片顺序依次追加
+    let rows = sharding
+        .find::<BShardUser>(&ShardFilter::broadcast())
+        .expect("广播查询失败");
+    assert_eq!(rows.len(), 8, "广播应拿到全部分片的数据");
+    let shard_of = |user_id: i64| (user_id % 4) as usize;
+    let ids: Vec<i64> = rows.iter().filter_map(|u| u.user_id.into()).collect();
+    // 分片序号单调不减 → 结果按分片顺序追加
+    let shards: Vec<usize> = ids.iter().map(|id| shard_of(*id)).collect();
+    assert!(
+        shards.windows(2).all(|w| w[0] <= w[1]),
+        "广播结果应按分片顺序追加，实际={:?}",
+        shards
+    );
+}
+
+#[test]
+fn behavior_b34_shard_count() {
+    let (mut sharding, _table) = shard_env();
+    for user_id in 1..=8i64 {
+        sharding
+            .insert(&BShardUser {
+                id: None,
+                name: format!("n{}", user_id),
+                user_id,
+            })
+            .expect("写入失败");
+    }
+    let total = sharding
+        .count::<BShardUser>(&ShardFilter::broadcast())
+        .expect("计数失败");
+    assert_eq!(total, 8, "计数是各分片之和");
+}
+
+#[test]
+fn behavior_b35_shard_conditional_update_delete() {
+    let (mut sharding, _table) = shard_env();
+    for user_id in 1..=8i64 {
+        sharding
+            .insert(&BShardUser {
+                id: None,
+                name: format!("n{}", user_id),
+                user_id,
+            })
+            .expect("写入失败");
+    }
+    // 带分片键的条件更新：只作用命中的分片
+    let affected = sharding
+        .update_where::<BShardUser>(
+            vec![("name", rsbatis::Value::Text("改".into()))],
+            &ShardFilter::by_shard_key(rsbatis::Value::I64(1)),
+        )
+        .expect("更新失败");
+    assert_eq!(affected, 2, "只应更新命中分片里的 2 条");
+
+    // 广播更新：全部 8 条
+    let affected = sharding
+        .update_where::<BShardUser>(
+            vec![("name", rsbatis::Value::Text("全改".into()))],
+            &ShardFilter::broadcast(),
+        )
+        .expect("更新失败");
+    assert_eq!(affected, 8, "广播更新应影响所有分片");
+
+    // 条件删除：带分片键
+    let deleted = sharding
+        .delete_where::<BShardUser>(&ShardFilter::by_shard_key(rsbatis::Value::I64(1)))
+        .expect("删除失败");
+    assert_eq!(deleted, 2);
+    let left = sharding
+        .count::<BShardUser>(&ShardFilter::broadcast())
+        .expect("计数失败");
+    assert_eq!(left, 6);
+}
+
+#[test]
+fn behavior_b36_shard_global_sort() {
+    let (mut sharding, _table) = shard_env();
+    // 让同一个分片里的 id 顺序与全局不一致，才能验证「全局排序」而不是「分片内排序」
+    for (id, name) in [(4i64, "d"), (1, "a"), (3, "c"), (2, "b")] {
+        sharding
+            .insert(&BShardUser {
+                id: Some(id),
+                name: name.into(),
+                user_id: 1,
+            })
+            .expect("写入失败");
+    }
+    let sorted = sharding
+        .find_sorted::<BShardUser>(
+            &ShardFilter::by_shard_key(rsbatis::Value::I64(1)),
+            &[SortKey::asc("id")],
+        )
+        .expect("排序失败");
+    let ids: Vec<i64> = sorted.iter().filter_map(|u| u.id).collect();
+    assert_eq!(ids, vec![1, 2, 3, 4], "合并后必须全局有序");
+
+    let desc = sharding
+        .find_sorted::<BShardUser>(&ShardFilter::broadcast(), &[SortKey::desc("id")])
+        .expect("排序失败");
+    let ids: Vec<i64> = desc.iter().filter_map(|u| u.id).collect();
+    assert_eq!(ids, vec![4, 3, 2, 1], "降序也要全局有序");
+}
+
+#[test]
+fn behavior_b37_shard_global_paging() {
+    let (mut sharding, _table) = shard_env();
+    for id in 1..=10i64 {
+        sharding
+            .insert(&BShardUser {
+                id: Some(id),
+                name: format!("n{:02}", id),
+                user_id: 1,
+            })
+            .expect("写入失败");
+    }
+    let page = sharding
+        .paginate::<BShardUser>(
+            &ShardFilter::broadcast(),
+            &[SortKey::asc("id")],
+            rsbatis::PageRequest::new(2, 3),
+        )
+        .expect("分页失败");
+    assert_eq!(page.items.len(), 3, "第 2 页应有 3 条");
+    assert_eq!(page.total, 10, "总数是全部匹配行数");
+    let ids: Vec<i64> = page.items.iter().filter_map(|u| u.id).collect();
+    assert_eq!(ids, vec![4, 5, 6], "分页 = 查询 → 全局排序 → 切片");
+
+    // 越界页返回空页，总数不变
+    let page = sharding
+        .paginate::<BShardUser>(
+            &ShardFilter::broadcast(),
+            &[SortKey::asc("id")],
+            rsbatis::PageRequest::new(99, 3),
+        )
+        .expect("分页失败");
+    assert!(page.items.is_empty(), "越界页应为空");
+    assert_eq!(page.total, 10, "越界页总数不变");
 }
 
 // ---------- B15 事务语义 ----------

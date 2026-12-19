@@ -80,6 +80,7 @@ pub fn applied<D: Driver>(session: &mut Session<D>) -> Result<Vec<Applied>, Migr
 /// 迁移 SQL 与元数据写入必须同生共死，否则会出现"表建好了但没记账"。
 pub fn record_up_sql(d: Dialect, version: i64, name: &str) -> Sql {
     Sql {
+        table: None,
         text: format!(
             "INSERT INTO {} (version, name, applied_at) VALUES ({}, {}, {})",
             d.quote(MIGRATIONS_TABLE),
@@ -94,6 +95,7 @@ pub fn record_up_sql(d: Dialect, version: i64, name: &str) -> Sql {
 
 pub fn record_down_sql(d: Dialect, version: i64) -> Sql {
     Sql {
+        table: None,
         text: format!(
             "DELETE FROM {} WHERE version = {}",
             d.quote(MIGRATIONS_TABLE),

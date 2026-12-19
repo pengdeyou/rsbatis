@@ -60,7 +60,8 @@ pub use rsbatis_driver::{Driver, DriverError, ErrorKind, Row};
 #[cfg(feature = "orm")]
 pub use rsbatis_orm::{
     BelongsTo, FromRow, HasMany, HasOne, ManyToMany, Page, PageRequest, Pool, PooledConn,
-    QueryCache, Session, Transaction,
+    QueryCache, Session, ShardFilter, ShardRouter, ShardedTable, ShardingSession, SortKey,
+    Transaction,
 };
 
 // 迁移工具：需要 orm（它要借 Session 执行），所以下面两条 cfg 缺一不可

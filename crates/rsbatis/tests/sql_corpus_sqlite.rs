@@ -150,6 +150,7 @@ fn sql_with(text: String, params: Vec<Value>) -> Sql {
         text,
         params,
         warnings: Vec::new(),
+        table: None,
     }
 }
 

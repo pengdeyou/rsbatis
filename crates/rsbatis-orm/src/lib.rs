@@ -24,6 +24,7 @@ pub mod page;
 pub mod pool;
 mod relation;
 mod session;
+pub mod sharding;
 
 pub use cache::QueryCache;
 pub use from_row::FromRow;
@@ -31,3 +32,4 @@ pub use page::{Page, PageRequest};
 pub use pool::{Pool, PooledConn};
 pub use relation::{BelongsTo, HasMany, HasOne, ManyToMany};
 pub use session::{Session, Transaction};
+pub use sharding::{ShardFilter, ShardRouter, ShardedTable, ShardingSession, SortKey};

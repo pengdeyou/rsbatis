@@ -538,7 +538,10 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
             quote! {
                 match &self.#ident {
                     ::core::option::Option::Some(__rsbatis_v)
-                        if *__rsbatis_v != ::core::default::Default::default() => {
+                        if *__rsbatis_v != {
+                            let __rsbatis_zero: #inner = ::core::default::Default::default();
+                            __rsbatis_zero
+                        } => {
                             __out.push((
                                 #col_lit,
                                 <_ as #krate::IntoValue<#inner>>::into_value(
@@ -553,7 +556,10 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
             }
         } else {
             quote! {
-                if self.#ident == ::core::default::Default::default() {
+                if self.#ident == {
+                    let __rsbatis_zero: #inner = ::core::default::Default::default();
+                    __rsbatis_zero
+                } {
                     __out.push((#col_lit, #krate::Value::Null));
                 } else {
                     __out.push((
@@ -593,7 +599,10 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
                 quote! {
                     match &self.#ident {
                         ::core::option::Option::Some(__rsbatis_v)
-                            if *__rsbatis_v != ::core::default::Default::default() => {
+                            if *__rsbatis_v != {
+                                let __rsbatis_zero: #inner = ::core::default::Default::default();
+                                __rsbatis_zero
+                            } => {
                                 __out.push((
                                     #col_lit,
                                     <_ as #krate::IntoValue<#inner>>::into_value(
@@ -608,7 +617,10 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
                 }
             } else {
                 quote! {
-                    if self.#ident == ::core::default::Default::default() {
+                    if self.#ident == {
+                        let __rsbatis_zero: #inner = ::core::default::Default::default();
+                        __rsbatis_zero
+                    } {
                         __out.push((#col_lit, #krate::Value::DateTime(#now)));
                     } else {
                         __out.push((

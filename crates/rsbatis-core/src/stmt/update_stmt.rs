@@ -23,6 +23,12 @@ impl UpdateStmt {
         self.table
     }
 
+    /// 换成另一张物理表（水平分片用：逻辑表 → 物理分片表）。
+    pub fn set_table(mut self, table: &'static str) -> Self {
+        self.table = table;
+        self
+    }
+
     pub fn new(table: &'static str) -> Self {
         Self {
             table,

@@ -171,6 +171,7 @@ fn unique_violation_is_classified_on_mysql() {
         .unwrap();
 
     let raw = Sql {
+        table: None,
         text: "INSERT INTO rsb_uniq (v) VALUES ('a')".into(),
         params: vec![],
         warnings: vec![],
@@ -203,6 +204,7 @@ fn foreign_key_violation_is_classified_on_mysql() {
     .unwrap();
 
     let raw = Sql {
+        table: None,
         text: "INSERT INTO rsb_child (id, pid) VALUES (1, 999)".into(),
         params: vec![],
         warnings: vec![],
@@ -342,6 +344,7 @@ fn bool_and_float_roundtrip() {
     conn.execute_batch("INSERT INTO rsb_types VALUES (1, 1, 3.5)")
         .unwrap();
     let raw = Sql {
+        table: None,
         text: "SELECT flag, score FROM rsb_types WHERE id = 1".into(),
         params: vec![],
         warnings: vec![],

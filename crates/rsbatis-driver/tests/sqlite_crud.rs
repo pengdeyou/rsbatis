@@ -185,6 +185,7 @@ fn unique_violation_is_classified_as_such() {
     // 直接用原生 SQL：表名与实体不一致，为了测约束分类不需要绕进 builder
     use rsbatis_core::Sql;
     let raw = Sql {
+        table: None,
         text: "INSERT INTO t (v) VALUES ('a')".into(),
         params: vec![],
         warnings: vec![],

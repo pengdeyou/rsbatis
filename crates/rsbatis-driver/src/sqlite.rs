@@ -225,6 +225,7 @@ mod tests {
             .unwrap();
         d.execute_batch("INSERT INTO t (v) VALUES ('a')").unwrap();
         let dup = Sql {
+            table: None,
             text: "INSERT INTO t (v) VALUES ('a')".into(),
             params: vec![],
             warnings: vec![],
