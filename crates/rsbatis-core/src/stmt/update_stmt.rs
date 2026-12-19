@@ -12,6 +12,9 @@ pub struct UpdateStmt {
     pub(crate) soft_delete: Option<&'static str>,
     /// 恢复模式：把逻辑删除列置回未删除值（0），且只作用于「已删除」的行。
     pub(crate) restore: bool,
+    /// 乐观锁（行为规范 B13）：版本列 + 调用方读到的版本值。
+    /// 更新时版本 `+1`，且 WHERE 带 `版本 = 原值`。
+    pub(crate) version: Option<(&'static str, i64)>,
 }
 
 impl UpdateStmt {
@@ -23,7 +26,17 @@ impl UpdateStmt {
             returning: Vec::new(),
             soft_delete: None,
             restore: false,
+            version: None,
         }
+    }
+
+    /// 乐观锁（行为规范 B13）：版本列 + 原版本值。
+    ///
+    /// 渲染成 `SET 版本 = 版本 + 1 WHERE … AND 版本 = ?`；
+    /// 版本不匹配时影响行数为 0（不报错）。
+    pub fn version(mut self, column: &'static str, current: i64) -> Self {
+        self.version = Some((column, current));
+        self
     }
 
     /// 逻辑删除列：更新只作用于未删除的行。
@@ -90,16 +103,40 @@ impl UpdateStmt {
             warnings.push("UPDATE 没有任何 SET 赋值，语句将无效".to_string());
         }
 
-        for (i, (c, v)) in self.sets.iter().enumerate() {
-            if i > 0 {
+        let mut first = true;
+        for (c, v) in self.sets.iter() {
+            if !first {
                 out.push_str(", ");
             }
+            first = false;
             out.push_str(&d.quote(c));
             out.push_str(" = ");
             params.push(v.clone());
             out.push_str(&d.placeholder(params.len()));
         }
+        // 乐观锁：版本列 +1
+        if let Some((col, _)) = &self.version {
+            if !first {
+                out.push_str(", ");
+            }
+            out.push_str(&d.quote(col));
+            out.push_str(" = ");
+            let inc = Expr::arith(
+                crate::expr::ArithOp::Add,
+                Expr::col(self.table, col),
+                Expr::lit(1i64),
+            );
+            render_expr(&inc, d, &mut out, &mut params, &mut warnings, 0);
+        }
 
+        // 乐观锁：WHERE 带「版本 = 原值」（版本不匹配 → 影响行数 0）
+        let version_scope = self.version.map(|(col, current)| {
+            Expr::cmp(
+                crate::expr::BinOp::Eq,
+                Expr::col(self.table, col),
+                Expr::lit(current),
+            )
+        });
         // 逻辑删除：只改「未删除」的行；恢复模式只改「已删除」的行
         let scope = self.soft_delete.map(|col| {
             let value = if self.restore { 1i64 } else { 0i64 };
@@ -109,23 +146,29 @@ impl UpdateStmt {
                 Expr::lit(value),
             )
         });
-        match (&self.filter, scope) {
-            (Some(f), Some(a)) => {
-                out.push_str(" WHERE ");
-                let combined = Expr::and(vec![f.clone(), a]);
-                render_expr(&combined, d, &mut out, &mut params, &mut warnings, 0);
-            }
-            (Some(f), None) => {
-                out.push_str(" WHERE ");
-                render_expr(f, d, &mut out, &mut params, &mut warnings, 0);
-            }
-            (None, Some(a)) => {
-                out.push_str(" WHERE ");
-                render_expr(&a, d, &mut out, &mut params, &mut warnings, 0);
-            }
-            (None, None) => {
+        let mut conditions: Vec<Expr> = Vec::new();
+        if let Some(f) = &self.filter {
+            conditions.push(f.clone());
+        }
+        if let Some(a) = scope {
+            conditions.push(a);
+        }
+        if let Some(v) = version_scope {
+            conditions.push(v);
+        }
+        match conditions.len() {
+            0 => {
                 // 不阻止全表更新，但必须让调用方知道
                 warnings.push("UPDATE 没有 WHERE 条件，将更新整张表".to_string());
+            }
+            1 => {
+                out.push_str(" WHERE ");
+                render_expr(&conditions[0], d, &mut out, &mut params, &mut warnings, 0);
+            }
+            _ => {
+                out.push_str(" WHERE ");
+                let combined = Expr::and(conditions);
+                render_expr(&combined, d, &mut out, &mut params, &mut warnings, 0);
             }
         }
 

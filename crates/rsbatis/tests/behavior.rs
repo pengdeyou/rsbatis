@@ -308,6 +308,162 @@ fn behavior_b12_restore() {
     assert_eq!(alive[0].deleted, 0);
 }
 
+// ---------- B09 自动时间戳 ----------
+
+#[derive(Entity, FromRow, Debug, Clone)]
+struct BStamped {
+    #[rsbatis(primary_key)]
+    id: Option<i64>,
+    name: String,
+    #[rsbatis(auto_create_time)]
+    created_at: chrono::NaiveDateTime,
+    #[rsbatis(auto_update_time)]
+    updated_at: chrono::NaiveDateTime,
+}
+
+#[test]
+fn behavior_b09_auto_timestamp() {
+    let mut db = new_db();
+    db.driver_mut()
+        .execute_batch("CREATE TABLE b_stamped (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at TEXT, updated_at TEXT);")
+        .expect("建表失败");
+
+    // 零值 → 填当前时间
+    let zero = chrono::NaiveDateTime::default();
+    db.insert(&BStamped {
+        id: None,
+        name: "甲".into(),
+        created_at: zero,
+        updated_at: zero,
+    })
+    .expect("插入失败");
+
+    let rows = db
+        .fetch(rsbatis::select! { BStamped }.build(Dialect::Sqlite))
+        .expect("查询失败");
+    assert_eq!(rows.len(), 1);
+    let created = rows[0]
+        .get_by_name::<String>("created_at")
+        .expect("取列失败");
+    assert!(
+        !created.starts_with("1970-01-01"),
+        "自动时间戳应填当前时间，实际={}",
+        created
+    );
+
+    // 显式设置的值不被覆盖
+    let explicit = chrono::NaiveDateTime::from_timestamp_opt(1_600_000_000, 0).expect("构造时间");
+    db.insert(&BStamped {
+        id: None,
+        name: "乙".into(),
+        created_at: explicit,
+        updated_at: explicit,
+    })
+    .expect("插入失败");
+    let rows = db
+        .fetch(rsbatis::select! { BStamped }.build(Dialect::Sqlite))
+        .expect("查询失败");
+    let created = rows[1]
+        .get_by_name::<String>("created_at")
+        .expect("取列失败");
+    assert!(
+        created.starts_with("2020-09-13"),
+        "显式设置的时间戳不应被覆盖，实际={}",
+        created
+    );
+}
+
+// ---------- B14 唯一索引与零值 ----------
+
+#[derive(Entity, FromRow, Debug, Clone)]
+struct BUnique {
+    #[rsbatis(primary_key)]
+    id: Option<i64>,
+    name: String,
+    // 唯一索引列：零值必须写 NULL，否则多条记录互相冲突
+    // （列可空：写进去的是 NULL，读回来自然是 None）
+    #[rsbatis(unique)]
+    code: Option<i64>,
+}
+
+#[test]
+fn behavior_b14_unique_zero_value_writes_null() {
+    let mut db = new_db();
+    db.driver_mut()
+        .execute_batch("CREATE TABLE b_unique (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, code INTEGER UNIQUE);")
+        .expect("建表失败");
+    // 两条 code 都是 0：唯一约束下必须靠 NULL 才不冲突
+    db.insert(&BUnique {
+        id: None,
+        name: "甲".into(),
+        code: Some(0),
+    })
+    .expect("插入失败");
+    db.insert(&BUnique {
+        id: None,
+        name: "乙".into(),
+        code: Some(0),
+    })
+    .expect("插入失败（唯一列的零值应写 NULL）");
+
+    let rows: Vec<BUnique> = db.all(rsbatis::select! { BUnique }).expect("查询失败");
+    assert_eq!(rows.len(), 2, "两条记录都应写入");
+}
+
+// ---------- B13 乐观锁 ----------
+
+#[derive(Entity, FromRow, Debug, Clone)]
+struct BVersioned {
+    #[rsbatis(primary_key)]
+    id: Option<i64>,
+    name: String,
+    // 乐观锁版本列
+    #[rsbatis(version)]
+    version: i64,
+}
+
+#[test]
+fn behavior_b13_optimistic_lock() {
+    assert_eq!(BVersioned::VERSION_COLUMN, Some("version"));
+    let mut db = new_db();
+    db.driver_mut()
+        .execute_batch("CREATE TABLE b_versioned (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0);")
+        .expect("建表失败");
+    db.insert(&BVersioned {
+        id: None,
+        name: "甲".into(),
+        version: 0,
+    })
+    .expect("插入失败");
+
+    // 版本匹配 → 更新成功，版本 +1
+    let affected = db
+        .execute(
+            rsbatis::update::<BVersioned>()
+                .set(BVersioned::name(), "乙")
+                .version("version", 0)
+                .build(Dialect::Sqlite),
+        )
+        .expect("更新失败");
+    assert_eq!(affected, 1, "版本匹配时应更新成功");
+    let rows: Vec<BVersioned> = db.all(rsbatis::select! { BVersioned }).expect("查询失败");
+    assert_eq!(rows[0].name, "乙");
+    assert_eq!(rows[0].version, 1, "版本应自增");
+
+    // 版本不匹配 → 影响行数 0（不是报错）
+    let affected = db
+        .execute(
+            rsbatis::update::<BVersioned>()
+                .set(BVersioned::name(), "丙")
+                .version("version", 0)
+                .build(Dialect::Sqlite),
+        )
+        .expect("更新失败（版本不匹配不应报错）");
+    assert_eq!(affected, 0, "版本不匹配时影响行数应为 0");
+    let rows: Vec<BVersioned> = db.all(rsbatis::select! { BVersioned }).expect("查询失败");
+    assert_eq!(rows[0].name, "乙", "版本不匹配时不应改动数据");
+}
+
 // ---------- B15 事务语义 ----------
 
 #[test]

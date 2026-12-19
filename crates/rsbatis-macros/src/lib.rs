@@ -448,6 +448,8 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
     let mut pk_names: Vec<String> = Vec::new();
     // 逻辑删除列（行为规范 B10）：最多一个
     let mut soft_delete_col: Option<String> = None;
+    // 乐观锁版本列（行为规范 B13）：最多一个
+    let mut version_col: Option<String> = None;
     // 列访问器直接用字段名（`User::age()`），所以字段名不能与 `Entity` / `FromRow`
     // 的关联项重名，否则生成的可选项会和 trait 里的项撞在一起，报错指向宏而非用户。
     const RESERVED: &[&str] = &[
@@ -477,7 +479,17 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
             ));
         }
 
-        let (col, is_pk, snowflake, ignore, soft_delete) = field_attrs(f, ident)?;
+        let (
+            col,
+            is_pk,
+            snowflake,
+            ignore,
+            soft_delete,
+            unique,
+            version,
+            auto_create_time,
+            auto_update_time,
+        ) = field_attrs(f, ident)?;
         if ignore {
             // B08：被忽略的字段不参与列映射（不建列、不读写）
             continue;
@@ -520,26 +532,121 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
 
         // 对象式插入：把字段值收集成 (列名, Value)。
         // 可空字段为 None 时不收集该列——交给数据库默认值，而不是写 NULL。
-        if is_nullable {
-            value_pushes.push(quote! {
+        //
+        // 唯一列（B14）例外：零值要写 NULL，否则多条记录会互相冲突。
+        // 自动时间戳（B09）：零值填当前时间；显式设置的值不被覆盖。
+        let zero_check = if is_nullable {
+            quote! {
+                match &self.#ident {
+                    ::core::option::Option::Some(__rsbatis_v)
+                        if *__rsbatis_v != ::core::default::Default::default() => {
+                            __out.push((
+                                #col_lit,
+                                <_ as #krate::IntoValue<#inner>>::into_value(
+                                    ::core::clone::Clone::clone(__rsbatis_v),
+                                ),
+                            ));
+                        }
+                    _ => {
+                        __out.push((#col_lit, #krate::Value::Null));
+                    }
+                }
+            }
+        } else {
+            quote! {
+                if self.#ident == ::core::default::Default::default() {
+                    __out.push((#col_lit, #krate::Value::Null));
+                } else {
+                    __out.push((
+                        #col_lit,
+                        <_ as #krate::IntoValue<#inner>>::into_value(
+                            ::core::clone::Clone::clone(&self.#ident),
+                        ),
+                    ));
+                }
+            }
+        };
+
+        let plain_push = if is_nullable {
+            quote! {
                 if let ::core::option::Option::Some(__rsbatis_v) = &self.#ident {
                     __out.push((
                         #col_lit,
                         <_ as #krate::IntoValue<#inner>>::into_value(::core::clone::Clone::clone(__rsbatis_v)),
                     ));
                 }
-            });
+            }
         } else {
-            value_pushes.push(quote! {
+            quote! {
                 __out.push((
                     #col_lit,
                     <_ as #krate::IntoValue<#inner>>::into_value(::core::clone::Clone::clone(&self.#ident)),
                 ));
-            });
+            }
+        };
+
+        let auto_time_push = if auto_create_time || auto_update_time {
+            // 时间戳类型限定为 chrono::NaiveDateTime（或其 Option）
+            let now = quote! {
+                #krate::chrono::Local::now().naive_local()
+            };
+            if is_nullable {
+                quote! {
+                    match &self.#ident {
+                        ::core::option::Option::Some(__rsbatis_v)
+                            if *__rsbatis_v != ::core::default::Default::default() => {
+                                __out.push((
+                                    #col_lit,
+                                    <_ as #krate::IntoValue<#inner>>::into_value(
+                                        ::core::clone::Clone::clone(__rsbatis_v),
+                                    ),
+                                ));
+                            }
+                        _ => {
+                            __out.push((#col_lit, #krate::Value::DateTime(#now)));
+                        }
+                    }
+                }
+            } else {
+                quote! {
+                    if self.#ident == ::core::default::Default::default() {
+                        __out.push((#col_lit, #krate::Value::DateTime(#now)));
+                    } else {
+                        __out.push((
+                            #col_lit,
+                            <_ as #krate::IntoValue<#inner>>::into_value(
+                                ::core::clone::Clone::clone(&self.#ident),
+                            ),
+                        ));
+                    }
+                }
+            }
+        } else {
+            quote! {}
+        };
+
+        if auto_create_time || auto_update_time {
+            value_pushes.push(auto_time_push);
+        } else if unique {
+            value_pushes.push(zero_check);
+        } else {
+            value_pushes.push(plain_push);
         }
 
         if is_pk {
             pk_names.push(col.clone());
+        }
+        if version {
+            if let Some(prev) = &version_col {
+                return Err(syn::Error::new(
+                    ident.span(),
+                    format!(
+                        "rsbatis: `version` 只能有一个字段（已有 `{}`，又标了 `{}`）",
+                        prev, col
+                    ),
+                ));
+            }
+            version_col = Some(col.clone());
         }
         if soft_delete {
             if let Some(prev) = &soft_delete_col {
@@ -576,6 +683,10 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
         Some(col) => quote! { ::core::option::Option::Some(#col) },
         None => quote! { ::core::option::Option::None },
     };
+    let version_lit = match &version_col {
+        Some(col) => quote! { ::core::option::Option::Some(#col) },
+        None => quote! { ::core::option::Option::None },
+    };
 
     let next_id_fn = if snowflake_field {
         quote! {
@@ -597,6 +708,7 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
             const NULLABLE: &'static [&'static str] = &[#(#null_lits),*];
             const PRIMARY_KEY: &'static [&'static str] = &[#(#pk_lits),*];
             const SOFT_DELETE_COLUMN: ::core::option::Option<&'static str> = #soft_delete_lit;
+            const VERSION_COLUMN: ::core::option::Option<&'static str> = #version_lit;
 
             fn column_values(
                 &self,
@@ -655,12 +767,19 @@ fn nullable_false_ok(ty: &Type) -> bool {
     matches!(ty, Type::Path(p) if p.path.is_ident("i64"))
 }
 
-fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<(String, bool, bool, bool, bool)> {
+fn field_attrs(
+    f: &Field,
+    ident: &syn::Ident,
+) -> syn::Result<(String, bool, bool, bool, bool, bool, bool, bool, bool)> {
     let mut col: Option<String> = None;
     let mut is_pk = false;
     let mut snowflake = false;
     let mut ignore = false;
     let mut soft_delete = false;
+    let mut unique = false;
+    let mut version = false;
+    let mut auto_create_time = false;
+    let mut auto_update_time = false;
     for attr in &f.attrs {
         if !attr.path().is_ident("rsbatis") {
             continue;
@@ -682,10 +801,22 @@ fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<(String, bool, bool
             } else if meta.path.is_ident("soft_delete") {
                 soft_delete = true;
                 Ok(())
+            } else if meta.path.is_ident("version") {
+                version = true;
+                Ok(())
+            } else if meta.path.is_ident("unique") {
+                unique = true;
+                Ok(())
+            } else if meta.path.is_ident("auto_create_time") {
+                auto_create_time = true;
+                Ok(())
+            } else if meta.path.is_ident("auto_update_time") {
+                auto_update_time = true;
+                Ok(())
             } else {
                 Err(meta.error(
                     "rsbatis: 字段级属性只支持 `column = \"...\"`、`primary_key`、`snowflake`、\
-                     `soft_delete` 与 `ignore`",
+                     `soft_delete`、`unique`、`auto_create_time`、`auto_update_time` 与 `ignore`",
                 ))
             }
         })?;
@@ -696,6 +827,10 @@ fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<(String, bool, bool
         snowflake,
         ignore,
         soft_delete,
+        unique,
+        version,
+        auto_create_time,
+        auto_update_time,
     ))
 }
 

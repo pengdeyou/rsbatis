@@ -42,6 +42,9 @@ mod render;
 mod stmt;
 mod value;
 
+/// chrono（开启 `chrono` feature 时可用；derive 生成的自动时间戳代码引用它）。
+#[cfg(feature = "chrono")]
+pub use chrono;
 pub use column::Column;
 pub use dialect::Dialect;
 pub use expr::{ArithOp, BinOp, Expr, Frame, FrameBound, Window};
@@ -64,6 +67,12 @@ pub trait Entity {
     /// 可空列（对应 `Option<T>` 字段）。`#[derive(Entity)]` 自动生成，
     /// 迁移工具和 `FromRow` 用它判断某列是否允许 NULL。
     const NULLABLE: &'static [&'static str] = &[];
+
+    /// 乐观锁版本列（行为规范 B13）。默认 `None`（实体没有乐观锁）。
+    ///
+    /// 由字段上的 `#[rsbatis(version)]` 声明：更新时该列 `+1`，
+    /// 且 WHERE 带 `版本 = 原值`；版本不匹配时影响行数为 0。
+    const VERSION_COLUMN: Option<&'static str> = None;
 
     /// 逻辑删除列（行为规范 B10~B12）。默认 `None`（实体没有逻辑删除）。
     ///
