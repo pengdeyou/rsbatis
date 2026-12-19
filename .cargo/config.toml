@@ -1,0 +1,10 @@
+# 打开 SQLite 的数学函数（MOD / 多参数 MAX / MIN / POW ...）。
+#
+# 理由：libsqlite3-sys 的 bundled 构建默认不开 SQLITE_ENABLE_MATH_FUNCTIONS，
+# 而 Python / PHP / Java / Go 侧的 SQLite 都带这些函数。跨语言 SQL 语料对照
+# 要跑同一条语句，函数集不一致就会在某一侧凭空失败。
+#
+# 只影响本仓库内的构建（依赖方用 crates.io 版时不受影响）。
+# 想自己控制时，直接设 LIBSQLITE3_FLAGS 环境变量即可（本默认值不强制覆盖）。
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_ENABLE_MATH_FUNCTIONS"

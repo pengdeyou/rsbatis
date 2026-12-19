@@ -1427,6 +1427,7 @@ dependencies = [
  "rsbatis-macros",
  "rsbatis-migrate",
  "rsbatis-orm",
+ "serde_json",
  "trybuild",
 ]
 
@@ -1443,6 +1444,7 @@ name = "rsbatis-core"
 version = "0.1.0-alpha.29"
 dependencies = [
  "chrono",
+ "serde_json",
 ]
 
 [[package]]

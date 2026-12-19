@@ -20,6 +20,8 @@ rsbatis-migrate = { version = "0.1.0-alpha.29", path = "../rsbatis-migrate", opt
 [dev-dependencies]
 # 测试里直接用 chrono 类型构造成立值（不经过门面包转出，用户侧同样自己依赖 chrono）
 chrono = "0.4"
+# 跨语言 SQL 语料对照：读取语言无关的 corpus.json
+serde_json = "1"
 # 编译期诊断基线：把"用户写错时看到什么"钉成快照，改宏之后不可能无声退化
 trybuild = "1"
 

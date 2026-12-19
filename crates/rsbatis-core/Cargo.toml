@@ -18,3 +18,7 @@ chrono = { version = "0.4", default-features = false, features = ["std", "alloc"
 [features]
 default = []
 chrono = ["dep:chrono"]
+
+[dev-dependencies]
+# 跨语言 SQL 语料对照：读取语言无关的 corpus.json
+serde_json = "1"
