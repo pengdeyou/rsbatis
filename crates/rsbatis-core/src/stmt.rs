@@ -91,6 +91,8 @@ pub struct SelectStmt {
     /// 因此渲染顺序是 `各段 → ORDER BY → LIMIT`，且顶层的 `ORDER BY` 只能用
     /// 裸列名（带表名的引用在 `UNION` 上非法）。
     unions: Vec<(UnionKind, Box<SelectStmt>)>,
+    /// 逻辑删除列（行为规范 B10）：非空时查询自动追加「未删除」过滤。
+    soft_delete: Option<&'static str>,
 }
 
 impl SelectStmt {
@@ -112,6 +114,7 @@ impl SelectStmt {
             offset: None,
             unions: Vec::new(),
             ref_cte: None,
+            soft_delete: None,
         }
     }
 
@@ -119,6 +122,7 @@ impl SelectStmt {
     pub fn for_entity<E: crate::Entity>() -> Self {
         let mut s = Self::new(E::TABLE);
         s.main_columns = E::COLUMNS.to_vec();
+        s.soft_delete = E::SOFT_DELETE_COLUMN;
         s
     }
 
@@ -628,9 +632,29 @@ impl SelectStmt {
             }
         }
 
-        if let Some(f) = &self.filter {
-            out.push_str(" WHERE ");
-            render_expr_q(f, d, out, params, warnings, 0, qualify);
+        // 逻辑删除（行为规范 B10）：查询自动只返回「未删除」的行
+        let alive = self.soft_delete.map(|col| {
+            Expr::cmp(
+                crate::expr::BinOp::Eq,
+                Expr::col(self.table, col),
+                Expr::lit(0i64),
+            )
+        });
+        match (&self.filter, alive) {
+            (Some(f), Some(a)) => {
+                out.push_str(" WHERE ");
+                let combined = Expr::and(vec![f.clone(), a]);
+                render_expr_q(&combined, d, out, params, warnings, 0, qualify);
+            }
+            (Some(f), None) => {
+                out.push_str(" WHERE ");
+                render_expr_q(f, d, out, params, warnings, 0, qualify);
+            }
+            (None, Some(a)) => {
+                out.push_str(" WHERE ");
+                render_expr_q(&a, d, out, params, warnings, 0, qualify);
+            }
+            (None, None) => {}
         }
     }
 

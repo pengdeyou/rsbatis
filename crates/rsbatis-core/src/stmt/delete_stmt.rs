@@ -7,6 +7,9 @@ pub struct DeleteStmt {
     pub(crate) table: &'static str,
     pub(crate) filter: Option<Expr>,
     pub(crate) returning: Vec<&'static str>,
+    /// 逻辑删除列（行为规范 B10~B12）。有值时 DELETE 渲染成
+    /// `UPDATE 表 SET 列 = 1 WHERE … AND 列 = 0`。
+    pub(crate) soft_delete: Option<&'static str>,
 }
 
 impl DeleteStmt {
@@ -15,7 +18,14 @@ impl DeleteStmt {
             table,
             filter: None,
             returning: Vec::new(),
+            soft_delete: None,
         }
+    }
+
+    /// 逻辑删除列。设置后删除转为更新该列。
+    pub fn soft_delete(mut self, column: &'static str) -> Self {
+        self.soft_delete = Some(column);
+        self
     }
 
     pub fn filter(mut self, e: Expr) -> Self {
@@ -40,11 +50,37 @@ impl DeleteStmt {
     }
 
     pub fn build(&self, d: Dialect) -> Sql {
-        let mut out = String::from("DELETE FROM ");
-        out.push_str(&d.quote(self.table));
-
         let mut params = Vec::new();
         let mut warnings = Vec::new();
+
+        // 逻辑删除：DELETE 转成 UPDATE（行为规范 B11）
+        if let Some(col) = self.soft_delete {
+            let mut out = String::from("UPDATE ");
+            out.push_str(&d.quote(self.table));
+            out.push_str(" SET ");
+            out.push_str(&d.quote(col));
+            out.push_str(" = 1");
+            // 只改「未删除」的行（未删除值 0，已删除值 1）
+            let alive = Expr::cmp(
+                crate::expr::BinOp::Eq,
+                Expr::col(self.table, col),
+                Expr::lit(0i64),
+            );
+            let filter = match &self.filter {
+                Some(f) => Expr::and(vec![f.clone(), alive]),
+                None => alive,
+            };
+            out.push_str(" WHERE ");
+            render_expr(&filter, d, &mut out, &mut params, &mut warnings, 0);
+            return Sql {
+                text: out,
+                params,
+                warnings,
+            };
+        }
+
+        let mut out = String::from("DELETE FROM ");
+        out.push_str(&d.quote(self.table));
 
         if let Some(f) = &self.filter {
             out.push_str(" WHERE ");

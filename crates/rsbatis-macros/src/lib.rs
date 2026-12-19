@@ -446,6 +446,8 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
     let mut col_names: Vec<String> = Vec::new();
     let mut null_names: Vec<String> = Vec::new();
     let mut pk_names: Vec<String> = Vec::new();
+    // 逻辑删除列（行为规范 B10）：最多一个
+    let mut soft_delete_col: Option<String> = None;
     // 列访问器直接用字段名（`User::age()`），所以字段名不能与 `Entity` / `FromRow`
     // 的关联项重名，否则生成的可选项会和 trait 里的项撞在一起，报错指向宏而非用户。
     const RESERVED: &[&str] = &[
@@ -475,7 +477,11 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
             ));
         }
 
-        let (col, is_pk, snowflake) = field_attrs(f, ident)?;
+        let (col, is_pk, snowflake, ignore, soft_delete) = field_attrs(f, ident)?;
+        if ignore {
+            // B08：被忽略的字段不参与列映射（不建列、不读写）
+            continue;
+        }
         if snowflake {
             if !is_pk {
                 return Err(syn::Error::new(
@@ -535,6 +541,18 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
         if is_pk {
             pk_names.push(col.clone());
         }
+        if soft_delete {
+            if let Some(prev) = &soft_delete_col {
+                return Err(syn::Error::new(
+                    ident.span(),
+                    format!(
+                        "rsbatis: `soft_delete` 只能有一个字段（已有 `{}`，又标了 `{}`）",
+                        prev, col
+                    ),
+                ));
+            }
+            soft_delete_col = Some(col.clone());
+        }
         col_names.push(col.clone());
         if is_nullable {
             null_names.push(col);
@@ -554,6 +572,10 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
         .iter()
         .map(|c| LitStr::new(c, ast.ident.span()))
         .collect();
+    let soft_delete_lit = match &soft_delete_col {
+        Some(col) => quote! { ::core::option::Option::Some(#col) },
+        None => quote! { ::core::option::Option::None },
+    };
 
     let next_id_fn = if snowflake_field {
         quote! {
@@ -574,6 +596,7 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
             const COLUMNS: &'static [&'static str] = &[#(#col_lits),*];
             const NULLABLE: &'static [&'static str] = &[#(#null_lits),*];
             const PRIMARY_KEY: &'static [&'static str] = &[#(#pk_lits),*];
+            const SOFT_DELETE_COLUMN: ::core::option::Option<&'static str> = #soft_delete_lit;
 
             fn column_values(
                 &self,
@@ -620,6 +643,11 @@ fn field_column(f: &Field, ident: &syn::Ident) -> syn::Result<String> {
     Ok(field_attrs(f, ident)?.0)
 }
 
+/// 该字段是否被 `#[rsbatis(ignore)]` 忽略（行为规范 B08）。
+fn field_ignored(f: &Field, ident: &syn::Ident) -> syn::Result<bool> {
+    Ok(field_attrs(f, ident)?.3)
+}
+
 /// 字段级属性：`(列名, 是否主键)`。
 /// `snowflake` 主键要求字段类型就是 `i64`：`Option<i64>` 语义上是"可以不给"，
 /// 而雪花 id 在写库前就已经有值，不需要那个空态。
@@ -627,10 +655,12 @@ fn nullable_false_ok(ty: &Type) -> bool {
     matches!(ty, Type::Path(p) if p.path.is_ident("i64"))
 }
 
-fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<(String, bool, bool)> {
+fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<(String, bool, bool, bool, bool)> {
     let mut col: Option<String> = None;
     let mut is_pk = false;
     let mut snowflake = false;
+    let mut ignore = false;
+    let mut soft_delete = false;
     for attr in &f.attrs {
         if !attr.path().is_ident("rsbatis") {
             continue;
@@ -646,14 +676,27 @@ fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<(String, bool, bool
             } else if meta.path.is_ident("snowflake") {
                 snowflake = true;
                 Ok(())
+            } else if meta.path.is_ident("ignore") {
+                ignore = true;
+                Ok(())
+            } else if meta.path.is_ident("soft_delete") {
+                soft_delete = true;
+                Ok(())
             } else {
                 Err(meta.error(
-                    "rsbatis: 字段级属性只支持 `column = \"...\"`、`primary_key` 与 `snowflake`；若想忽略该字段请删除字段",
+                    "rsbatis: 字段级属性只支持 `column = \"...\"`、`primary_key`、`snowflake`、\
+                     `soft_delete` 与 `ignore`",
                 ))
             }
         })?;
     }
-    Ok((col.unwrap_or_else(|| ident.to_string()), is_pk, snowflake))
+    Ok((
+        col.unwrap_or_else(|| ident.to_string()),
+        is_pk,
+        snowflake,
+        ignore,
+        soft_delete,
+    ))
 }
 
 /// 字段类型 → (用作 Column 类型参数的类型, 是否可空)。
@@ -1254,11 +1297,18 @@ fn expand_from_row(ast: &DeriveInput) -> syn::Result<TokenStream2> {
     let mut idents: Vec<&syn::Ident> = Vec::new();
     let mut types: Vec<&Type> = Vec::new();
     let mut col_lits: Vec<LitStr> = Vec::new();
+    // 被 `#[rsbatis(ignore)]` 忽略的字段（行为规范 B08）：不参与映射，
+    // 回填时用默认值占位。
+    let mut ignored_idents: Vec<&syn::Ident> = Vec::new();
 
     for f in named {
         let Some(ident) = f.ident.as_ref() else {
             return Err(syn::Error::new_spanned(f, "rsbatis: 字段缺少名字"));
         };
+        if field_ignored(f, ident)? {
+            ignored_idents.push(ident);
+            continue;
+        }
         let col = field_column(f, ident)?;
         idents.push(ident);
         types.push(&f.ty);
@@ -1277,6 +1327,9 @@ fn expand_from_row(ast: &DeriveInput) -> syn::Result<TokenStream2> {
                     #(
                         #idents: __rsbatis_row.get_by_name::<#types>(#col_lits)?,
                     )*
+                    #(
+                        #ignored_idents: ::core::default::Default::default(),
+                    )*
                 })
             }
 
@@ -1290,6 +1343,9 @@ fn expand_from_row(ast: &DeriveInput) -> syn::Result<TokenStream2> {
                         #idents: __rsbatis_row.get_by_name::<#types>(
                             &::std::format!("{__rsbatis_prefix}__{}", #col_lits),
                         )?,
+                    )*
+                    #(
+                        #ignored_idents: ::core::default::Default::default(),
                     )*
                 })
             }

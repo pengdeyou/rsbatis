@@ -65,6 +65,12 @@ pub trait Entity {
     /// 迁移工具和 `FromRow` 用它判断某列是否允许 NULL。
     const NULLABLE: &'static [&'static str] = &[];
 
+    /// 逻辑删除列（行为规范 B10~B12）。默认 `None`（实体没有逻辑删除）。
+    ///
+    /// 由字段上的 `#[rsbatis(soft_delete)]` 声明：该列的 0 表示未删除、1 表示已删除。
+    /// 声明后所有查询自动追加 `列 = 0`，删除操作转为 `UPDATE 列 = 1`。
+    const SOFT_DELETE_COLUMN: Option<&'static str> = None;
+
     /// 主键列（复合主键按顺序给出）。由字段上的 `#[rsbatis(primary_key)]` 声明。
     ///
     /// 默认空：没有主键声明的实体仍然可以 `add` / `insert`，只是 `save`（upsert）
@@ -146,11 +152,38 @@ pub fn insert<T: Entity>() -> InsertStmt {
 }
 
 /// 开始一个 `UPDATE`。
+///
+/// 实体声明了逻辑删除列时，更新只作用于「未删除」的行（行为规范 B10）。
 pub fn update<T: Entity>() -> UpdateStmt {
-    UpdateStmt::new(T::TABLE)
+    let stmt = UpdateStmt::new(T::TABLE);
+    match T::SOFT_DELETE_COLUMN {
+        Some(col) => stmt.soft_delete(col),
+        None => stmt,
+    }
 }
 
 /// 开始一个 `DELETE`。
+///
+/// 实体声明了逻辑删除列时，删除转为 `UPDATE 列 = 1`（行为规范 B11）；
+/// 需要物理删除请用 [`delete_hard`]。
 pub fn delete<T: Entity>() -> DeleteStmt {
+    let stmt = DeleteStmt::new(T::TABLE);
+    match T::SOFT_DELETE_COLUMN {
+        Some(col) => stmt.soft_delete(col),
+        None => stmt,
+    }
+}
+
+/// 物理删除（绕过逻辑删除）。
+pub fn delete_hard<T: Entity>() -> DeleteStmt {
     DeleteStmt::new(T::TABLE)
+}
+
+/// 恢复逻辑删除的记录（行为规范 B12）：把逻辑删除列置回未删除值。
+pub fn restore<T: Entity>() -> UpdateStmt {
+    let stmt = UpdateStmt::new(T::TABLE);
+    match T::SOFT_DELETE_COLUMN {
+        Some(col) => stmt.restore(col),
+        None => stmt,
+    }
 }

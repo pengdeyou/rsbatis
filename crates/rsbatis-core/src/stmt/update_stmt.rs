@@ -8,6 +8,10 @@ pub struct UpdateStmt {
     pub(crate) sets: Vec<(&'static str, Value)>,
     pub(crate) filter: Option<Expr>,
     pub(crate) returning: Vec<&'static str>,
+    /// 逻辑删除列（行为规范 B10~B12）。非空时更新只作用于「未删除」的行。
+    pub(crate) soft_delete: Option<&'static str>,
+    /// 恢复模式：把逻辑删除列置回未删除值（0），且只作用于「已删除」的行。
+    pub(crate) restore: bool,
 }
 
 impl UpdateStmt {
@@ -17,7 +21,24 @@ impl UpdateStmt {
             sets: Vec::new(),
             filter: None,
             returning: Vec::new(),
+            soft_delete: None,
+            restore: false,
         }
+    }
+
+    /// 逻辑删除列：更新只作用于未删除的行。
+    pub fn soft_delete(mut self, column: &'static str) -> Self {
+        self.soft_delete = Some(column);
+        self
+    }
+
+    /// 恢复（行为规范 B12）：把逻辑删除列置回未删除值，且只作用于已删除的行。
+    pub fn restore(mut self, column: &'static str) -> Self {
+        self.soft_delete = Some(column);
+        self.restore = true;
+        // 恢复本身就是一次赋值：逻辑删除列 → 未删除值（0）
+        self.sets.push((column, Value::I64(0)));
+        self
     }
 
     pub fn set<T>(mut self, col: crate::column::Column<T>, v: impl IntoValue<T>) -> Self {
@@ -79,12 +100,33 @@ impl UpdateStmt {
             out.push_str(&d.placeholder(params.len()));
         }
 
-        if let Some(f) = &self.filter {
-            out.push_str(" WHERE ");
-            render_expr(f, d, &mut out, &mut params, &mut warnings, 0);
-        } else {
-            // 不阻止全表更新，但必须让调用方知道
-            warnings.push("UPDATE 没有 WHERE 条件，将更新整张表".to_string());
+        // 逻辑删除：只改「未删除」的行；恢复模式只改「已删除」的行
+        let scope = self.soft_delete.map(|col| {
+            let value = if self.restore { 1i64 } else { 0i64 };
+            Expr::cmp(
+                crate::expr::BinOp::Eq,
+                Expr::col(self.table, col),
+                Expr::lit(value),
+            )
+        });
+        match (&self.filter, scope) {
+            (Some(f), Some(a)) => {
+                out.push_str(" WHERE ");
+                let combined = Expr::and(vec![f.clone(), a]);
+                render_expr(&combined, d, &mut out, &mut params, &mut warnings, 0);
+            }
+            (Some(f), None) => {
+                out.push_str(" WHERE ");
+                render_expr(f, d, &mut out, &mut params, &mut warnings, 0);
+            }
+            (None, Some(a)) => {
+                out.push_str(" WHERE ");
+                render_expr(&a, d, &mut out, &mut params, &mut warnings, 0);
+            }
+            (None, None) => {
+                // 不阻止全表更新，但必须让调用方知道
+                warnings.push("UPDATE 没有 WHERE 条件，将更新整张表".to_string());
+            }
         }
 
         if !self.returning.is_empty() {

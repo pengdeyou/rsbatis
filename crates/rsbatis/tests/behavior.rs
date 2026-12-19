@@ -175,6 +175,139 @@ fn behavior_b07_null_semantics() {
     assert_eq!(users[0].name, "无邮箱");
 }
 
+// ---------- B08 忽略字段 ----------
+
+#[derive(Entity, FromRow, Debug, Clone)]
+struct BWithIgnored {
+    #[rsbatis(primary_key)]
+    id: Option<i64>,
+    name: String,
+    // 非列字段：不参与映射（不建列、不读写）
+    #[rsbatis(ignore)]
+    scratch: String,
+}
+
+#[test]
+fn behavior_b08_ignored_field() {
+    // 被忽略的字段不进 COLUMNS
+    assert_eq!(BWithIgnored::COLUMNS.len(), 2);
+    assert!(BWithIgnored::COLUMNS.contains(&"id"));
+    assert!(BWithIgnored::COLUMNS.contains(&"name"));
+    assert!(!BWithIgnored::COLUMNS.contains(&"scratch"));
+
+    let mut db = new_db();
+    db.driver_mut()
+        .execute_batch("CREATE TABLE b_with_ignored (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);")
+        .expect("建表失败");
+    db.insert(&BWithIgnored {
+        id: None,
+        name: "甲".into(),
+        scratch: "临时".into(),
+    })
+    .expect("插入失败");
+    let rows: Vec<BWithIgnored> = db.all(rsbatis::select! { BWithIgnored }).expect("查询失败");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].name, "甲");
+    assert_eq!(rows[0].scratch, "", "被忽略的字段回填成默认值，不参与映射");
+}
+
+// ---------- B10~B12 软删除 ----------
+
+#[derive(Entity, FromRow, Debug, Clone)]
+struct BSoft {
+    #[rsbatis(primary_key)]
+    id: Option<i64>,
+    name: String,
+    // 逻辑删除列：0 = 未删除，1 = 已删除
+    #[rsbatis(soft_delete)]
+    deleted: i64,
+}
+
+#[test]
+fn behavior_b10_soft_delete_marker() {
+    assert_eq!(
+        BSoft::SOFT_DELETE_COLUMN,
+        Some("deleted"),
+        "软删除列应登记到实体元信息"
+    );
+}
+
+#[test]
+fn behavior_b11_soft_delete_query_and_delete() {
+    let mut db = new_db();
+    db.driver_mut()
+        .execute_batch("CREATE TABLE b_soft (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);")
+        .expect("建表失败");
+    for name in ["甲", "乙"] {
+        db.insert(&BSoft {
+            id: None,
+            name: name.into(),
+            deleted: 0,
+        })
+        .expect("插入失败");
+    }
+
+    // 删除 = UPDATE deleted = 1（不是物理删除）
+    let affected = db
+        .execute(
+            rsbatis::delete::<BSoft>()
+                .filter(BSoft::name().eq("甲"))
+                .build(Dialect::Sqlite),
+        )
+        .expect("逻辑删除失败");
+    assert_eq!(affected, 1);
+
+    // 查询自动只返回未删除的行
+    let alive: Vec<BSoft> = db.all(rsbatis::select! { BSoft }).expect("查询失败");
+    assert_eq!(alive.len(), 1, "已删除的行不应出现在查询结果里");
+    assert_eq!(alive[0].name, "乙");
+
+    // 物理删除是单独的 API
+    let affected = db
+        .execute(
+            rsbatis::delete_hard::<BSoft>()
+                .filter(BSoft::name().eq("甲"))
+                .build(Dialect::Sqlite),
+        )
+        .expect("物理删除失败");
+    assert_eq!(affected, 1);
+}
+
+#[test]
+fn behavior_b12_restore() {
+    let mut db = new_db();
+    db.driver_mut()
+        .execute_batch("CREATE TABLE b_soft (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);")
+        .expect("建表失败");
+    db.insert(&BSoft {
+        id: None,
+        name: "甲".into(),
+        deleted: 0,
+    })
+    .expect("插入失败");
+    db.execute(
+        rsbatis::delete::<BSoft>()
+            .filter(BSoft::name().eq("甲"))
+            .build(Dialect::Sqlite),
+    )
+    .expect("逻辑删除失败");
+    assert_eq!(
+        db.all::<BSoft>(rsbatis::select! { BSoft }).unwrap().len(),
+        0
+    );
+
+    // 恢复：把逻辑删除列置回未删除值
+    db.execute(
+        rsbatis::restore::<BSoft>()
+            .filter(BSoft::name().eq("甲"))
+            .build(Dialect::Sqlite),
+    )
+    .expect("恢复失败");
+    let alive: Vec<BSoft> = db.all(rsbatis::select! { BSoft }).expect("查询失败");
+    assert_eq!(alive.len(), 1, "恢复后应能查到");
+    assert_eq!(alive[0].deleted, 0);
+}
+
 // ---------- B15 事务语义 ----------
 
 #[test]
