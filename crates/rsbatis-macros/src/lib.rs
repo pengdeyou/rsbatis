@@ -479,17 +479,16 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
             ));
         }
 
-        let (
-            col,
-            is_pk,
-            snowflake,
-            ignore,
-            soft_delete,
-            unique,
-            version,
-            auto_create_time,
-            auto_update_time,
-        ) = field_attrs(f, ident)?;
+        let attrs = field_attrs(f, ident)?;
+        let col = attrs.column.clone();
+        let is_pk = attrs.primary_key;
+        let snowflake = attrs.snowflake;
+        let ignore = attrs.ignore;
+        let soft_delete = attrs.soft_delete;
+        let unique = attrs.unique;
+        let version = attrs.version;
+        let auto_create_time = attrs.auto_create_time;
+        let auto_update_time = attrs.auto_update_time;
         if ignore {
             // B08：被忽略的字段不参与列映射（不建列、不读写）
             continue;
@@ -752,12 +751,12 @@ fn entity_table(ast: &DeriveInput) -> syn::Result<String> {
 
 /// 列名：`#[rsbatis(column = "x")]`，没有就用字段名原文。
 fn field_column(f: &Field, ident: &syn::Ident) -> syn::Result<String> {
-    Ok(field_attrs(f, ident)?.0)
+    Ok(field_attrs(f, ident)?.column)
 }
 
 /// 该字段是否被 `#[rsbatis(ignore)]` 忽略（行为规范 B08）。
 fn field_ignored(f: &Field, ident: &syn::Ident) -> syn::Result<bool> {
-    Ok(field_attrs(f, ident)?.3)
+    Ok(field_attrs(f, ident)?.ignore)
 }
 
 /// 字段级属性：`(列名, 是否主键)`。
@@ -767,10 +766,20 @@ fn nullable_false_ok(ty: &Type) -> bool {
     matches!(ty, Type::Path(p) if p.path.is_ident("i64"))
 }
 
-fn field_attrs(
-    f: &Field,
-    ident: &syn::Ident,
-) -> syn::Result<(String, bool, bool, bool, bool, bool, bool, bool, bool)> {
+/// 字段级属性的解析结果。
+struct FieldAttrs {
+    column: String,
+    primary_key: bool,
+    snowflake: bool,
+    ignore: bool,
+    soft_delete: bool,
+    unique: bool,
+    version: bool,
+    auto_create_time: bool,
+    auto_update_time: bool,
+}
+
+fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<FieldAttrs> {
     let mut col: Option<String> = None;
     let mut is_pk = false;
     let mut snowflake = false;
@@ -821,9 +830,9 @@ fn field_attrs(
             }
         })?;
     }
-    Ok((
-        col.unwrap_or_else(|| ident.to_string()),
-        is_pk,
+    Ok(FieldAttrs {
+        column: col.unwrap_or_else(|| ident.to_string()),
+        primary_key: is_pk,
         snowflake,
         ignore,
         soft_delete,
@@ -831,7 +840,7 @@ fn field_attrs(
         version,
         auto_create_time,
         auto_update_time,
-    ))
+    })
 }
 
 /// 字段类型 → (用作 Column 类型参数的类型, 是否可空)。
