@@ -25,6 +25,7 @@ pub mod pool;
 mod relation;
 mod session;
 pub mod sharding;
+pub mod wrapper;
 
 pub use cache::QueryCache;
 pub use from_row::FromRow;
@@ -36,3 +37,4 @@ pub use sharding::{
     DatabaseShards, ShardBackend, ShardFilter, ShardRouter, ShardedTable, ShardingSession, SortKey,
     TableShards,
 };
+pub use wrapper::{QueryWrapper, UpdateWrapper};

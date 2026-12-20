@@ -473,3 +473,15 @@ driver 72.7%、macros 74.9%、migrate 88.2%，合计 **77.4%**。
 `alpha.24` 已指向它们）。在此之前，消费者通过 `rsbatis = "0.1.0-alpha.20"` 拿不到
 子查询、派生表、CTE、分组聚合、`update!`/`delete!`——可用性由 workspace 内 389 个测试
 与 9 个示例（走 path 依赖）保证。
+
+## 未发布
+
+### Added
+- **MyBatis-Plus 风格的 Wrapper**（`rsbatis-orm/src/wrapper.rs`）：
+  - `QueryWrapper`：eq · ne · gt · ge · lt · le · like · like_left · like_right ·
+    not_like · in_list · not_in_list · between · not_between · is_null · is_not_null ·
+    and · or · not · select · group_by · order_by_asc · order_by_desc · having · last
+  - `UpdateWrapper`：同一套条件方法 + set · set_if_present · set_sql · incr · decr
+  - 两个类型共用一套条件方法（宏生成 ✓ 避免写两遍 ✓）
+  - 方法名与语义对齐 jBatis（Java）· gbatis（Go）· pbatis（PHP）的同名实现 ✓
+
