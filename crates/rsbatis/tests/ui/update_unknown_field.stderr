@@ -1,11 +1,11 @@
-error[E0599]: no associated function or constant named `aeg` found for struct `User` in the current scope
+error[E0599]: no function or associated item named `aeg` found for struct `User` in the current scope
   --> tests/ui/update_unknown_field.rs:12:28
    |
  6 | struct User {
-   | ----------- associated function or constant `aeg` not found for this struct
+   | ----------- function or associated item `aeg` not found for this struct
 ...
 12 |     let _ = update!(User { aeg: 1 } where User.id == 1);
-   |                            ^^^ associated function or constant not found in `User`
+   |                            ^^^ function or associated item not found in `User`
    |
 help: there is an associated function `age` with a similar name
    |

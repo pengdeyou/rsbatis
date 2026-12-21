@@ -1,6 +1,6 @@
 [package]
 name = "rsbatis-driver"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 edition = "2021"
 rust-version = "1.80"
 description = "Query execution layer for rsbatis: a driver abstraction over SQLite and MySQL with runtime-shaped parameter binding."
@@ -16,7 +16,7 @@ chrono = { version = "0.4", default-features = false, features = ["std", "alloc"
 # 发布顺序：先发 rsbatis-mysql（本 fork），再发 driver——否则 registry 上取不到。
 mysql = { version = "=28.0.4", package = "rsbatis-mysql", path = "../../vendor/mysql", default-features = false, optional = true }
 flate2 = { version = "1", default-features = false, optional = true }
-rsbatis-core = { version = "0.1.0-alpha.29", path = "../rsbatis-core" }
+rsbatis-core = { version = "0.1.0-alpha.30", path = "../rsbatis-core" }
 rusqlite = { version = "0.43", features = ["bundled"], optional = true }
 
 [features]

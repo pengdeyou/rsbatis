@@ -44,6 +44,7 @@ pub use rsbatis_macros::{delete, update};
 // derive(Entity) 与 trait Entity 同名但位于不同命名空间（macro vs type），
 // Rust 允许；serde 的 `Serialize` 也是这个结构。
 pub use rsbatis_macros::Entity;
+pub use rsbatis_macros::Flatten;
 pub use rsbatis_macros::FromRow;
 
 // 执行层：只有开了对应 feature 才出现，避免不用数据库的人被迫编译 rusqlite

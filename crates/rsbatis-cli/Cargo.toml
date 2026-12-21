@@ -11,7 +11,7 @@ readme = "README.md"
 documentation = "https://docs.rs/rsbatis-cli"
 
 [dependencies]
-rsbatis = { version = "0.1.0-alpha.29", path = "../rsbatis", features = ["sqlite", "mysql", "migrate"] }
+rsbatis = { version = "0.1.0-alpha.30", path = "../rsbatis", features = ["sqlite", "mysql", "migrate"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [[bin]]

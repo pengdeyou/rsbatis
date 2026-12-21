@@ -1419,7 +1419,7 @@ dependencies = [
 
 [[package]]
 name = "rsbatis"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "chrono",
  "rsbatis-core",
@@ -1441,7 +1441,7 @@ dependencies = [
 
 [[package]]
 name = "rsbatis-core"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "chrono",
  "serde_json",
@@ -1449,7 +1449,7 @@ dependencies = [
 
 [[package]]
 name = "rsbatis-driver"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "chrono",
  "flate2",
@@ -1460,7 +1460,7 @@ dependencies = [
 
 [[package]]
 name = "rsbatis-macros"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1469,7 +1469,7 @@ dependencies = [
 
 [[package]]
 name = "rsbatis-migrate"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "rsbatis-core",
  "rsbatis-driver",
@@ -1511,7 +1511,7 @@ dependencies = [
 
 [[package]]
 name = "rsbatis-orm"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "rsbatis-core",
  "rsbatis-driver",

@@ -7,7 +7,9 @@
 //! 查询缓存（B20~B21）、字段加密（B30）、水平分片（B31~B37）rsbatis 尚未提供，
 //! 在对照脚本里记为未实现。
 
-use rsbatis::{Dialect, Entity, FromRow, HasMany, Session, ShardFilter, SortKey, SqliteDriver};
+use rsbatis::{
+    Dialect, Entity, Flatten, FromRow, HasMany, Session, ShardFilter, SortKey, SqliteDriver,
+};
 use rsbatis_core::EncryptedText;
 
 // ---------- 测试实体 ----------
@@ -1252,4 +1254,88 @@ fn behavior_b29_relation_writes_foreign_key() {
     assert_eq!(posts.len(), 1);
     assert_eq!(posts[0].id, Some(pid));
     assert_eq!(posts[0].user_id, uid, "关联的外键应被写入");
+}
+
+// ---------- B03 嵌入结构体摊平 ----------
+
+/// 可嵌入的值对象（B03）：字段摊平到宿主表。
+#[derive(Flatten, Debug, Clone, Default)]
+struct BEmbedBase {
+    #[rsbatis(column = "tenant_id")]
+    tenant_id: Option<i64>,
+    #[rsbatis(column = "title")]
+    title: String,
+}
+
+/// 宿主实体：base 的字段摊平到 b_embedded_order 表。
+#[derive(Entity, FromRow, Debug, Clone)]
+struct BEmbeddedOrder {
+    #[rsbatis(primary_key)]
+    id: Option<i64>,
+    #[rsbatis(embedded)]
+    base: BEmbedBase,
+}
+
+#[test]
+fn behavior_b03_embedded_flatten() {
+    // 嵌入结构体的列元数据（B03）
+    assert_eq!(BEmbedBase::FLAT_COLUMNS, ["tenant_id", "title"]);
+    assert_eq!(BEmbedBase::FLAT_NULLABLE, ["tenant_id"]);
+
+    let mut db = Session::new(SqliteDriver::open_in_memory().expect("打开 SQLite 失败"));
+    db.driver_mut()
+        .execute_batch(
+            "CREATE TABLE b_embedded_order (\
+             id INTEGER PRIMARY KEY AUTOINCREMENT, \
+             tenant_id INTEGER, \
+             title TEXT NOT NULL);",
+        )
+        .expect("建表失败");
+
+    let order = BEmbeddedOrder {
+        id: None,
+        base: BEmbedBase {
+            tenant_id: Some(7),
+            title: "Hello".into(),
+        },
+    };
+    let id = db.insert(&order).expect("插入嵌入实体失败");
+    assert!(id > 0);
+
+    let rows: Vec<BEmbeddedOrder> = db
+        .all(rsbatis::select! { BEmbeddedOrder })
+        .expect("查询嵌入实体失败");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].base.tenant_id, Some(7), "摊平列 tenant_id 应读回");
+    assert_eq!(rows[0].base.title, "Hello", "摊平列 title 应读回");
+}
+
+#[test]
+fn behavior_b03_embedded_nullable_and_plain_unaffected() {
+    // 可空嵌入字段为 None 时不写该列（落库为 NULL），读回仍为 None
+    let mut db = Session::new(SqliteDriver::open_in_memory().expect("打开 SQLite 失败"));
+    db.driver_mut()
+        .execute_batch(
+            "CREATE TABLE b_embedded_order (\
+             id INTEGER PRIMARY KEY AUTOINCREMENT, \
+             tenant_id INTEGER, \
+             title TEXT NOT NULL);",
+        )
+        .expect("建表失败");
+    db.insert(&BEmbeddedOrder {
+        id: None,
+        base: BEmbedBase {
+            tenant_id: None,
+            title: "NoTenant".into(),
+        },
+    })
+    .expect("插入失败");
+    let rows: Vec<BEmbeddedOrder> = db
+        .all(rsbatis::select! { BEmbeddedOrder })
+        .expect("查询失败");
+    assert_eq!(rows[0].base.tenant_id, None);
+    assert_eq!(rows[0].base.title, "NoTenant");
+
+    // 无 embedded 字段的普通实体：COLUMNS 不含嵌入列（回归保护）
+    assert_eq!(BUser::COLUMNS, &["id", "name", "email", "age"]);
 }

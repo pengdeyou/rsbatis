@@ -1,6 +1,6 @@
 [package]
 name = "rsbatis-orm"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 edition = "2021"
 rust-version = "1.80"
 description = "Session, transactions, connection pool, row mapping and eager-loading relations for rsbatis."
@@ -12,5 +12,5 @@ documentation = "https://docs.rs/rsbatis-orm"
 
 
 [dependencies]
-rsbatis-core = { version = "0.1.0-alpha.29", path = "../rsbatis-core" }
-rsbatis-driver = { version = "0.1.0-alpha.29", path = "../rsbatis-driver" }
+rsbatis-core = { version = "0.1.0-alpha.30", path = "../rsbatis-core" }
+rsbatis-driver = { version = "0.1.0-alpha.30", path = "../rsbatis-driver" }

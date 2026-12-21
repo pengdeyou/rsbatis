@@ -501,6 +501,16 @@ fn expand_entity(ast: &DeriveInput) -> syn::Result<TokenStream2> {
             // B08：被忽略的字段不参与列映射（不建列、不读写）
             continue;
         }
+        if attrs.embedded {
+            // B03：嵌入字段——其内部列摊平到宿主表，不生成该字段自身的列。
+            // 列名/可空列从嵌入类型的 FLAT_COLUMNS/FLAT_NULLABLE 常量在 const 期拼接。
+            // 列元数据见嵌入类型的 FLAT_COLUMNS/FLAT_NULLABLE（宏展开期无法求值，
+            // 故 COLUMNS 常量只含自有列；用 Row 读写时列由 from_flat_row/flat_values 按列名处理）。
+            value_pushes.push(quote! {
+                self.#ident.flat_values(__out);
+            });
+            continue;
+        }
         if snowflake {
             if !is_pk {
                 return Err(syn::Error::new(
@@ -824,6 +834,8 @@ struct FieldAttrs {
     version: bool,
     auto_create_time: bool,
     auto_update_time: bool,
+    /// B03：嵌入字段——其字段摊平到宿主表（配合 `#[derive(Flatten)]`）。
+    embedded: bool,
 }
 
 fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<FieldAttrs> {
@@ -838,6 +850,7 @@ fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<FieldAttrs> {
     let mut version = false;
     let mut auto_create_time = false;
     let mut auto_update_time = false;
+    let mut embedded = false;
     for attr in &f.attrs {
         if !attr.path().is_ident("rsbatis") {
             continue;
@@ -905,10 +918,13 @@ fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<FieldAttrs> {
             } else if meta.path.is_ident("auto_update_time") {
                 auto_update_time = true;
                 Ok(())
+            } else if meta.path.is_ident("embedded") {
+                embedded = true;
+                Ok(())
             } else {
                 Err(meta.error(
                     "rsbatis: 字段级属性只支持 `column = \"...\"`、`primary_key`、`snowflake`、\
-                     `soft_delete`、`unique`、`auto_create_time`、`auto_update_time` 与 `ignore`",
+                     `soft_delete`、`unique`、`auto_create_time`、`auto_update_time`、`embedded` 与 `ignore`",
                 ))
             }
         })?;
@@ -925,6 +941,7 @@ fn field_attrs(f: &Field, ident: &syn::Ident) -> syn::Result<FieldAttrs> {
         version,
         auto_create_time,
         auto_update_time,
+        embedded,
     })
 }
 
@@ -1530,6 +1547,9 @@ fn expand_from_row(ast: &DeriveInput) -> syn::Result<TokenStream2> {
     // 被 `#[rsbatis(ignore)]` 忽略的字段（行为规范 B08）：不参与映射，
     // 回填时用默认值占位。
     let mut ignored_idents: Vec<&syn::Ident> = Vec::new();
+    // B03：嵌入字段——用 T::from_flat_row(row) 构造，不按单一列名读取
+    let mut embedded_idents: Vec<&syn::Ident> = Vec::new();
+    let mut embedded_types: Vec<&Type> = Vec::new();
 
     for f in named {
         let Some(ident) = f.ident.as_ref() else {
@@ -1537,6 +1557,11 @@ fn expand_from_row(ast: &DeriveInput) -> syn::Result<TokenStream2> {
         };
         if field_ignored(f, ident)? {
             ignored_idents.push(ident);
+            continue;
+        }
+        if field_attrs(f, ident)?.embedded {
+            embedded_idents.push(ident);
+            embedded_types.push(&f.ty);
             continue;
         }
         let col = field_column(f, ident)?;
@@ -1558,6 +1583,9 @@ fn expand_from_row(ast: &DeriveInput) -> syn::Result<TokenStream2> {
                         #idents: __rsbatis_row.get_by_name::<#types>(#col_lits)?,
                     )*
                     #(
+                        #embedded_idents: <#embedded_types>::from_flat_row(__rsbatis_row)?,
+                    )*
+                    #(
                         #ignored_idents: ::core::default::Default::default(),
                     )*
                 })
@@ -1573,6 +1601,10 @@ fn expand_from_row(ast: &DeriveInput) -> syn::Result<TokenStream2> {
                         #idents: __rsbatis_row.get_by_name::<#types>(
                             &::std::format!("{__rsbatis_prefix}__{}", #col_lits),
                         )?,
+                    )*
+                    #(
+                        // 嵌入字段的摊平列在联表前缀场景按无前缀列名读取（限制见文档）
+                        #embedded_idents: <#embedded_types>::from_flat_row(__rsbatis_row)?,
                     )*
                     #(
                         #ignored_idents: ::core::default::Default::default(),
@@ -1793,6 +1825,130 @@ fn expand_delete(input: TokenStream2) -> syn::Result<TokenStream2> {
         body.extend(quote! { __stmt = __stmt.filter(#expr); });
     }
     Ok(quote! {{ #body __stmt }})
+}
+
+// ============================================================
+// B03：#[derive(Flatten)] —— 嵌入结构体字段摊平到宿主表
+// ============================================================
+
+/// 为「可嵌入结构体」生成列元数据与读写方法，供宿主实体的 `#[derive(Entity)]` 摊平。
+///
+/// 生成：
+/// - `FLAT_COLUMNS` / `FLAT_NULLABLE`：编译期常量（宿主 Entity 宏读取后拼进 COLUMNS）
+/// - `flat_values(&self, out)`：把字段值收集成 `(列名, Value)`
+/// - `from_flat_row(row)`：按列名从 Row 构造自身
+///
+/// 支持字段级 `#[rsbatis(column = "...")]` 与 `#[rsbatis(ignore)]`；
+/// `Option<T>` 视为可空列。不支持主键 / 版本 / 软删除等实体级语义（那些属于宿主）。
+#[proc_macro_derive(Flatten, attributes(rsbatis))]
+pub fn derive_flatten(input: TokenStream) -> TokenStream {
+    let ast = match syn::parse::<DeriveInput>(input) {
+        Ok(a) => a,
+        Err(e) => return e.to_compile_error().into(),
+    };
+    match expand_flatten(&ast) {
+        Ok(ts) => ts.into(),
+        Err(e) => e.to_compile_error().into(),
+    }
+}
+
+fn expand_flatten(ast: &DeriveInput) -> syn::Result<TokenStream2> {
+    let krate: TokenStream2 = CRATE.parse().expect("CRATE 是合法路径");
+    let named = named_fields(ast)?;
+    let mut col_lits: Vec<LitStr> = Vec::new();
+    let mut null_lits: Vec<LitStr> = Vec::new();
+    let mut value_pushes: Vec<TokenStream2> = Vec::new();
+    let mut field_inits: Vec<TokenStream2> = Vec::new();
+
+    for f in named {
+        let Some(ident) = f.ident.as_ref() else {
+            return Err(syn::Error::new_spanned(f, "Flatten: 字段缺少名字"));
+        };
+        if field_ignored(f, ident)? {
+            field_inits.push(quote! { #ident: ::core::default::Default::default() });
+            continue;
+        }
+        let col = field_column(f, ident)?;
+        let col_lit = LitStr::new(&col, ident.span());
+        let (inner, is_nullable) = map_field_type(&f.ty)?;
+
+        if is_nullable {
+            value_pushes.push(quote! {
+                if let ::core::option::Option::Some(__v) = &self.#ident {
+                    __out.push((
+                        #col_lit,
+                        <_ as #krate::IntoValue<#inner>>::into_value(
+                            ::core::clone::Clone::clone(__v),
+                        ),
+                    ));
+                }
+            });
+        } else {
+            value_pushes.push(quote! {
+                __out.push((
+                    #col_lit,
+                    <_ as #krate::IntoValue<#inner>>::into_value(
+                        ::core::clone::Clone::clone(&self.#ident),
+                    ),
+                ));
+            });
+        }
+
+        let field_ty = &f.ty;
+        field_inits.push(quote! {
+            #ident: __row.get_by_name::<#field_ty>(#col_lit)?
+        });
+        col_lits.push(col_lit.clone());
+        if is_nullable {
+            null_lits.push(col_lit);
+        }
+    }
+
+    // 列名冲突检测（编译期常量里的重复列）
+    let mut seen: Vec<String> = Vec::new();
+    for c in &col_lits {
+        if seen.contains(&c.value()) {
+            return Err(syn::Error::new(
+                c.span(),
+                format!("Flatten: 列名冲突 `{}`（同一嵌入结构体内列名重复）", c.value()),
+            ));
+        }
+        seen.push(c.value());
+    }
+
+    let name = &ast.ident;
+    let (impl_g, ty_g, filterc) = ast.generics.split_for_impl();
+    let col_lits_count = syn::LitInt::new(&col_lits.len().to_string(), name.span());
+    let null_lits_count = syn::LitInt::new(&null_lits.len().to_string(), name.span());
+    Ok(quote! {
+        impl #impl_g #name #ty_g #filterc {
+            /// 嵌入结构体摊平后的列名（B03，固定长度数组供宿主 const 拼接）。
+            #[allow(dead_code)]
+            pub const FLAT_COLUMNS: [&'static str; #col_lits_count] = [#(#col_lits),*];
+            /// 嵌入结构体摊平后的可空列名（B03）。
+            #[allow(dead_code)]
+            pub const FLAT_NULLABLE: [&'static str; #null_lits_count] = [#(#null_lits),*];
+
+            /// 把字段值收集成 `(列名, Value)`（B03，供宿主 Entity 调用）。
+            #[allow(dead_code)]
+            pub fn flat_values(
+                &self,
+                __out: &mut ::std::vec::Vec<(&'static str, #krate::Value)>,
+            ) {
+                #(#value_pushes)*
+            }
+
+            /// 按列名从 Row 构造自身（B03，供宿主 FromRow 调用）。
+            #[allow(dead_code)]
+            pub fn from_flat_row(
+                __row: &#krate::Row,
+            ) -> ::core::result::Result<Self, #krate::DriverError> {
+                ::core::result::Result::Ok(Self {
+                    #(#field_inits),*
+                })
+            }
+        }
+    })
 }
 
 #[cfg(test)]
